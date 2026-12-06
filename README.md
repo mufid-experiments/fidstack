@@ -20,6 +20,8 @@ Replace `OWNER` with the GitHub account that hosts this repository. Add `-g` to 
 
 ```sh
 ruby test/verify_test.rb
+ruby test/deploy_source_test.rb
+SCRIPT_RUBY=/usr/bin/ruby ruby test/deploy_source_test.rb   # the script on macOS system Ruby 2.6
 ```
 
-The tests run `skills/heroku-create/scripts/verify.rb` against a fake `heroku` command and a local HTTP server. They do not touch a real Heroku account.
+The tests run `skills/heroku-create/scripts/verify.rb` and `deploy_source.rb` against a fake `heroku` command and a local HTTP server. They do not touch a real Heroku account.
