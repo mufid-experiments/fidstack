@@ -1,8 +1,7 @@
 # Runs skills/heroku-create/scripts/deploy_source.rb against a fake Heroku API, a fake heroku CLI,
 # and a temporary SHA-256 git repository.
 #
-#   ruby test/deploy_source_test.rb                               # the script on the current Ruby
-#   SCRIPT_RUBY=/usr/bin/ruby ruby test/deploy_source_test.rb     # the script on macOS system Ruby 2.6
+#   ruby test/deploy_source_test.rb
 
 require "minitest/autorun"
 require "fileutils"
@@ -16,9 +15,7 @@ require "tmpdir"
 require "zlib"
 
 DEPLOY = File.expand_path("../skills/heroku-create/scripts/deploy_source.rb", __dir__)
-SCRIPT_RUBY = ENV.fetch("SCRIPT_RUBY", RbConfig.ruby)
 # Unset rvm and Bundler gem paths, so another Ruby does not load this Ruby's gems.
-CLEAN_ENV = { "GEM_HOME" => nil, "GEM_PATH" => nil, "RUBYLIB" => nil, "RUBYOPT" => nil }.freeze
 
 FAKE_HEROKU = <<-'RUBY'.freeze
 #!/usr/bin/env ruby
@@ -246,9 +243,9 @@ class DeploySourceTest < Minitest::Test
 
   def deploy(*args, final: "succeeded", login: true)
     @api = FakeHerokuApi.new(final)
-    env = CLEAN_ENV.merge("PATH" => "#{@bin}:#{ENV['PATH']}", "HEROKU_API_URL" => "http://127.0.0.1:#{@api.port}")
+    env = { "PATH" => "#{@bin}:#{ENV['PATH']}", "HEROKU_API_URL" => "http://127.0.0.1:#{@api.port}" }
     env["FAKE_HEROKU_FAIL"] = "1" unless login
-    out, err, status = Open3.capture3(env, SCRIPT_RUBY, DEPLOY, *args, chdir: @repo)
+    out, err, status = Open3.capture3(env, RbConfig.ruby, DEPLOY, *args, chdir: @repo)
     [out, err, status.exitstatus]
   end
 end

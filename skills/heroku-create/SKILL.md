@@ -1,7 +1,7 @@
 ---
 name: heroku-create
 description: Create a Heroku app for the current project, push the code, fix whatever stops it from booting, and confirm it is live with a scripted check of the release, the commit, the dynos, the URL, and the logs. Use for /heroku-create and whenever the user wants to deploy, host, launch, or put a project live on Heroku, even if they do not name the command. Also use it to redeploy or repair a Heroku app, because every step reruns safely.
-compatibility: Needs git, the Heroku CLI, and Ruby 2.6 or newer for scripts/verify.rb and scripts/deploy_source.rb.
+compatibility: Needs git, the Heroku CLI, and Ruby 4 or newer for scripts/verify.rb and scripts/deploy_source.rb.
 ---
 
 # Heroku create
