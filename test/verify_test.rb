@@ -1,7 +1,6 @@
 # Runs skills/heroku-create/scripts/verify.rb against a fake heroku CLI and a local HTTP server.
 #
-#   ruby test/verify_test.rb                               # verify.rb on the current Ruby
-#   SCRIPT_RUBY=/usr/bin/ruby ruby test/verify_test.rb     # verify.rb on macOS system Ruby 2.6
+#   ruby test/verify_test.rb
 
 require "minitest/autorun"
 require "fileutils"
@@ -12,9 +11,7 @@ require "socket"
 require "tmpdir"
 
 VERIFY = File.expand_path("../skills/heroku-create/scripts/verify.rb", __dir__)
-SCRIPT_RUBY = ENV.fetch("SCRIPT_RUBY", RbConfig.ruby)
 # Unset rvm and Bundler gem paths, so another Ruby does not load this Ruby's gems.
-CLEAN_ENV = { "GEM_HOME" => nil, "GEM_PATH" => nil, "RUBYLIB" => nil, "RUBYOPT" => nil }.freeze
 SHA = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b".freeze
 
 # Replays responses.json: { "ps": [{ "stdout": "...", "exit": 0 }, ...] }.
@@ -254,7 +251,7 @@ class VerifyTest < Minitest::Test
   end
 
   def test_missing_app_flag_is_a_usage_error
-    out, err, status = Open3.capture3(CLEAN_ENV, SCRIPT_RUBY, VERIFY)
+    out, err, status = Open3.capture3(RbConfig.ruby, VERIFY)
     assert_equal 2, status.exitstatus, out
     assert_match(/Usage: ruby verify.rb --app NAME/, err)
   end
@@ -285,8 +282,8 @@ class VerifyTest < Minitest::Test
     args = ["--app", "demo", "--path", "/up", "--timeout", timeout.to_s, "--interval", "0.1"]
     args += ["--commit", commit] if commit
     args += ["--expect", expect] if expect
-    env = CLEAN_ENV.merge("PATH" => "#{@dir}:#{ENV['PATH']}", "FAKE_HEROKU_DIR" => @dir)
-    out, err, status = Open3.capture3(env, SCRIPT_RUBY, VERIFY, *args, chdir: chdir)
+    env = { "PATH" => "#{@dir}:#{ENV['PATH']}", "FAKE_HEROKU_DIR" => @dir }
+    out, err, status = Open3.capture3(env, RbConfig.ruby, VERIFY, *args, chdir: chdir)
     [out + err, status.exitstatus]
   end
 end

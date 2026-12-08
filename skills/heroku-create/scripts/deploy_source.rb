@@ -10,7 +10,7 @@
 #
 # Exit status: 0 the build succeeded, 1 the build failed, 2 the build could not start.
 # HEROKU_API_URL overrides the API base (default https://api.heroku.com). Tests point it at a fake server.
-# Runs on Ruby 2.6 and newer with the standard library only.
+# Needs Ruby 4 or newer, and nothing outside its standard library.
 
 require "json"
 require "net/http"

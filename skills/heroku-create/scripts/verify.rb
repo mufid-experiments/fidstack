@@ -4,7 +4,7 @@
 #   ruby verify.rb --app NAME [--path /up] [--expect TEXT] [--commit SHA] [--timeout 180]
 #
 # Exit status: 0 live, 1 a check failed, 2 a check could not run.
-# Runs on Ruby 2.6 and newer with the standard library only, so macOS system Ruby works.
+# Needs Ruby 4 or newer, and nothing outside its standard library.
 
 require "json"
 require "net/http"

@@ -1,0 +1,361 @@
+#!/usr/bin/env ruby
+# Feeds the agentmemory-watch subagent the AgentMemory actions of the current git repository.
+#
+#   ruby agentmemory_loop.rb start [--project NAME]... [--force]   begin a run and print its queue
+#   ruby agentmemory_loop.rb next [--wait 540] [--interval 15]      wait for an action, claim it, print it as JSON
+#   ruby agentmemory_loop.rb finish ID --status done|blocked --result TEXT
+#   ruby agentmemory_loop.rb stop [--release]                      ask the watcher to stop after its current action
+#   ruby agentmemory_loop.rb status
+#   ruby agentmemory_loop.rb push --title TEXT [--description TEXT] [--priority 1-10] [--tag TAG]...
+#
+# A run watches the actions whose project is the repository path or its folder name, plus each --project.
+# next claims only pending, unblocked, unleased actions, and skips those tagged needs-decision.
+# Exit status of next: 0 claimed an action, 3 stop requested, 4 nothing to claim within --wait.
+# Every command: 1 AgentMemory or git failed, 2 usage error.
+#
+# The server is AGENTMEMORY_URL (default http://localhost:3111). The secret is read in the same order as
+# the AgentMemory MCP: AGENTMEMORY_SECRET, then ~/.agentmemory/.env, then ~/.agentmemory/secret.
+# A run lives in <git common dir>/agentmemoryloop/, so all worktrees of a repository share it.
+# Needs Ruby 4 or newer, and nothing outside its standard library.
+
+require "fileutils"
+require "json"
+require "net/http"
+require "open3"
+require "optparse"
+require "securerandom"
+require "socket"
+require "time"
+
+class LoopError < StandardError; end
+
+class AgentMemory
+  UNREACHABLE = [Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
+                 Net::OpenTimeout, Net::ReadTimeout, EOFError, SocketError].freeze
+  LEASE_MS = 3_600_000 # the server's maximum
+
+  def self.secret
+    explicit = usable(ENV["AGENTMEMORY_SECRET"])
+    return explicit if explicit
+
+    home = File.join(Dir.home, ".agentmemory")
+    secret_file = File.join(home, "secret")
+    usable(env_file_value(File.join(home, ".env"))) || usable(File.exist?(secret_file) ? File.read(secret_file) : nil)
+  end
+
+  def self.env_file_value(path)
+    return unless File.exist?(path)
+
+    raw = File.foreach(path).filter_map { it[/\A\s*(?:export\s+)?AGENTMEMORY_SECRET\s*=\s*(.*)/, 1] }.last
+    raw && (raw.strip[/\A(["'])(.*?)\1/, 2] || raw.strip.sub(/\s+#.*/, ""))
+  end
+
+  # An unexpanded "${VAR}" placeholder counts as no secret, as it does for the MCP.
+  def self.usable(value)
+    value = value.to_s.strip
+    value unless value.empty? || (value.start_with?("${") && value.end_with?("}"))
+  end
+
+  def initialize
+    @base = URI(ENV.fetch("AGENTMEMORY_URL", "http://localhost:3111"))
+    @secret = self.class.secret
+    return unless @secret && @base.scheme == "http" && !%w[localhost 127.0.0.1 ::1 [::1]].include?(@base.host)
+
+    raise LoopError, "refusing to send the AgentMemory secret over plain HTTP to #{@base.host}"
+  end
+
+  def create(fields)
+    body = request(:post, "/agentmemory/actions", body: fields)
+    body["success"] ? body["action"] : raise(LoopError, "cannot create the action: #{body['error']}")
+  end
+
+  def frontier(project)
+    request(:get, "/agentmemory/frontier", query: { project: project, limit: 200 }).fetch("frontier")
+  end
+
+  def action(id)
+    request(:get, "/agentmemory/actions/get", query: { actionId: id })["action"]
+  end
+
+  def acquire(id, agent_id)
+    request(:post, "/agentmemory/leases/acquire", body: { actionId: id, agentId: agent_id, ttlMs: LEASE_MS })["success"]
+  end
+
+  def release(id, agent_id)
+    request(:post, "/agentmemory/leases/release", body: { actionId: id, agentId: agent_id })
+  end
+
+  def update(id, fields)
+    body = request(:post, "/agentmemory/actions/update", body: fields.merge(actionId: id))
+    body["success"] ? body["action"] : raise(LoopError, "cannot update #{id}: #{body['error']}")
+  end
+
+  private
+
+  def request(verb, path, query: nil, body: nil)
+    uri = @base + path
+    uri.query = URI.encode_www_form(query) if query
+    req = (verb == :get ? Net::HTTP::Get : Net::HTTP::Post).new(uri)
+    req["Authorization"] = "Bearer #{@secret}" if @secret
+    if body
+      req["Content-Type"] = "application/json"
+      req.body = JSON.generate(body)
+    end
+    res = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 30) do |http|
+      http.request(req)
+    end
+    return JSON.parse(res.body) if res.is_a?(Net::HTTPSuccess)
+
+    hint = res.code == "401" ? " (the secret does not match the server's)" : ""
+    raise LoopError, "#{verb.upcase} #{path}: HTTP #{res.code}#{hint}"
+  end
+end
+
+# The run's files. state.json is written by start, next, finish and stop --release; the stop file by stop.
+class Run
+  attr_reader :root
+
+  def initialize
+    common, err, status = Open3.capture3("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+    raise LoopError, "not inside a git repository: #{err.strip}" unless status.success?
+
+    @dir = File.join(common.strip, "agentmemoryloop")
+    @root = File.basename(common.strip) == ".git" ? File.dirname(common.strip) : Dir.pwd
+  end
+
+  def state
+    @state ||= File.exist?(state_path) ? JSON.parse(File.read(state_path)) : nil
+  end
+
+  def state!
+    state || raise(LoopError, "no run in this repository; run `start` first")
+  end
+
+  def save(state)
+    FileUtils.mkdir_p(@dir)
+    File.write("#{state_path}.tmp", JSON.pretty_generate(state))
+    File.rename("#{state_path}.tmp", state_path)
+    @state = state
+  end
+
+  def stop_requested?
+    File.exist?(stop_path)
+  end
+
+  def request_stop
+    FileUtils.mkdir_p(@dir)
+    FileUtils.touch(stop_path)
+  end
+
+  def clear_stop
+    FileUtils.rm_f(stop_path)
+  end
+
+  private
+
+  def state_path
+    File.join(@dir, "state.json")
+  end
+
+  def stop_path
+    File.join(@dir, "stop")
+  end
+end
+
+class WatchLoop
+  SKIP_TAG = "needs-decision".freeze
+
+  def initialize(run = Run.new, api = AgentMemory.new)
+    @run = run
+    @api = api
+  end
+
+  def start(projects:, force:)
+    previous = @run.state
+    if previous && !previous["stopped_at"] && !force
+      raise LoopError, "a run is already recorded (#{previous['agent_id']}, started #{previous['started_at']}" \
+                       "#{previous['current'] ? ", working on #{previous['current']['id']}" : ''}); use --force to replace it"
+    end
+    worker = worker_brief || raise(LoopError, "pstack is not installed, and every action agent runs poteto-mode")
+    return_claim(previous) if previous
+
+    state = {
+      "agent_id" => "agentmemory-watch-#{Socket.gethostname.split('.').first}-#{SecureRandom.hex(3)}",
+      "projects" => ([@run.root, File.basename(@run.root)] + projects).uniq,
+      "started_at" => now, "stopped_at" => nil, "current" => nil, "finished" => []
+    }
+    queue, skipped = candidates(state["projects"]).partition { |action| claimable?(action) }
+    @run.clear_stop
+    @run.save(state)
+    puts "run #{state['agent_id']} watches #{state['projects'].join(', ')}"
+    puts "worker #{worker}"
+    puts "queue #{queue.size}#{skipped.empty? ? '' : ", plus #{skipped.size} tagged #{SKIP_TAG}"}"
+    queue.each { |action| puts "  #{action['id']} p#{action['priority']} #{action['title']}" }
+    0
+  end
+
+  def next_action(wait:, interval:)
+    state = @run.state!
+    deadline = Time.now + wait
+    unreachable = nil
+    loop do
+      return stopped(state) if @run.stop_requested?
+
+      begin
+        action = candidates(state["projects"]).select { |a| claimable?(a) }.find { |a| @api.acquire(a["id"], state["agent_id"]) }
+        return claimed(state, action) if action
+      rescue *AgentMemory::UNREACHABLE => e
+        warn "AgentMemory unreachable (#{e.class}); still polling" unless unreachable
+        unreachable = e
+      end
+      break if Time.now + interval > deadline
+
+      sleep interval
+    end
+    puts "nothing to claim within #{wait} s#{unreachable ? ", AgentMemory unreachable (#{unreachable.class})" : ''}"
+    4
+  end
+
+  def finish(id, status:, result:)
+    state = @run.state!
+    action = @api.update(id, status: status, result: result)
+    @api.release(id, state["agent_id"])
+    state["finished"] << { "id" => id, "title" => action["title"], "status" => status, "result" => result, "at" => now }
+    state["current"] = nil if state.dig("current", "id") == id
+    @run.save(state)
+    puts "#{id} #{status}"
+    0
+  end
+
+  def stop(release:)
+    state = @run.state!
+    @run.request_stop
+    if release
+      return_claim(state)
+      state["current"] = nil
+      @run.save(state)
+    end
+    status
+  end
+
+  def status
+    state = @run.state!
+    puts "run #{state['agent_id']} started #{state['started_at']}#{state['stopped_at'] ? ", stopped #{state['stopped_at']}" : ''}"
+    puts "stop requested" if @run.stop_requested? && !state["stopped_at"]
+    current = state["current"]
+    puts current ? "working on #{current['id']} #{current['title']} since #{current['claimed_at']}" : "idle"
+    puts "finished #{state['finished'].size}"
+    state["finished"].each { |f| puts "  #{f['status']} #{f['id']} #{f['title']}: #{f['result'].to_s.lines.first.to_s.strip}" }
+    0
+  end
+
+  # The project is the repository path, which start always watches.
+  def push(title:, description:, priority:, tags:)
+    fields = { title: title, description: description, priority: priority, tags: tags, project: @run.root, createdBy: "agentmemoryloop-push" }
+    action = @api.create(fields.compact)
+    puts "#{action['id']} queued for #{@run.root}"
+    live = @run.state && !@run.state["stopped_at"] && !@run.stop_requested?
+    puts live ? "the running watcher claims it at its next poll" : "no watcher is running in this repository"
+    0
+  end
+
+  private
+
+  def candidates(projects)
+    projects.flat_map { |project| @api.frontier(project) }
+            .reject { |entry| entry["leased"] || entry.dig("action", "status") != "pending" }
+            .uniq { |entry| entry.dig("action", "id") }
+            .sort_by { |entry| -entry["score"].to_f }
+            .map { |entry| entry["action"] }
+  end
+
+  def claimable?(action)
+    !Array(action["tags"]).include?(SKIP_TAG)
+  end
+
+  def claimed(state, action)
+    state["current"] = { "id" => action["id"], "title" => action["title"], "claimed_at" => now }
+    @run.save(state)
+    keys = %w[id title description priority tags project parentId]
+    puts JSON.pretty_generate(action.slice(*keys).merge("branch" => "agentmemory/#{action['id']}"))
+    0
+  end
+
+  def stopped(state)
+    state["stopped_at"] = now
+    @run.save(state)
+    puts "stop requested; the run is over"
+    3
+  end
+
+  # Hands an earlier run's claim back to the queue, unless that run already finished the action.
+  def return_claim(state)
+    id = state.dig("current", "id")
+    return unless id
+
+    action = @api.action(id)
+    return unless action && action["status"] == "active" && action["assignedTo"] == state["agent_id"]
+
+    @api.release(id, state["agent_id"])
+    @api.update(id, status: "pending", assignedTo: "")
+    puts "returned #{id} to the queue"
+  end
+
+  def worker_brief
+    config = ENV["CLAUDE_CONFIG_DIR"] || File.join(Dir.home, ".claude")
+    Dir.glob(File.join(config, "plugins", "cache", "*", "pstack", "*", "skills", "poteto-mode", "worker.md"))
+       .max_by { |path| Gem::Version.new(path[%r{/pstack/([^/]+)/skills/}, 1]) rescue Gem::Version.new("0") }
+  end
+
+  def now
+    Time.now.utc.iso8601
+  end
+end
+
+command = ARGV.shift
+options = { projects: [], force: false, wait: 540, interval: 15, release: false, tags: [] }
+parser = OptionParser.new do |o|
+  o.banner = "Usage: ruby #{File.basename($PROGRAM_NAME)} start|next|finish|stop|status|push [options]"
+  o.on("--project NAME", "also watch this AgentMemory project (start; repeatable)") { |v| options[:projects] << v }
+  o.on("--force", "replace a run that is still recorded (start)") { options[:force] = true }
+  o.on("--wait SECONDS", Integer, "give up after this long with nothing to claim (next)") { |v| options[:wait] = v }
+  o.on("--interval SECONDS", Integer, "seconds between polls (next)") { |v| options[:interval] = v }
+  o.on("--status STATUS", %w[done blocked], "done or blocked (finish)") { |v| options[:status] = v }
+  o.on("--result TEXT", "what happened, or the question that blocks it (finish)") { |v| options[:result] = v }
+  o.on("--release", "return the current action to the queue (stop)") { options[:release] = true }
+  o.on("--title TEXT", "the action's title (push)") { |v| options[:title] = v }
+  o.on("--description TEXT", "everything the action agent needs to know (push)") { |v| options[:description] = v }
+  o.on("--priority N", Integer, "1 to 10, 10 first; default 5 (push)") { |v| options[:priority] = v }
+  o.on("--tag TAG", "tag the action (push; repeatable)") { |v| options[:tags] << v }
+end
+begin
+  parser.parse!(ARGV)
+  id = ARGV.shift if command == "finish"
+  usable = case command
+           when "start", "next", "stop", "status" then true
+           when "finish" then id && options[:status] && options[:result]
+           when "push" then options[:title]
+           end
+  raise OptionParser::ParseError, "missing or unknown arguments" unless usable && ARGV.empty?
+rescue OptionParser::ParseError => e
+  warn e.message, parser.help
+  exit 2
+end
+
+begin
+  app = WatchLoop.new
+  exit case command
+       when "start" then app.start(projects: options[:projects], force: options[:force])
+       when "next" then app.next_action(wait: options[:wait], interval: options[:interval])
+       when "finish" then app.finish(id, status: options[:status], result: options[:result])
+       when "stop" then app.stop(release: options[:release])
+       when "push" then app.push(title: options[:title], description: options[:description], priority: options[:priority], tags: options[:tags])
+       else app.status
+       end
+rescue LoopError => e
+  warn "agentmemory_loop: #{e.message}"
+  exit 1
+rescue *AgentMemory::UNREACHABLE => e
+  warn "agentmemory_loop: cannot reach AgentMemory at #{ENV.fetch('AGENTMEMORY_URL', 'http://localhost:3111')} (#{e.class})"
+  exit 1
+end
