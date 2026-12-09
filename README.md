@@ -8,7 +8,15 @@ Agent skills for Claude Code, Cursor, Codex, and other agents that read `SKILL.m
 npx skills add OWNER/fidstack --skill '*' --agent claude-code -g
 ```
 
-Replace `OWNER` with the GitHub account that hosts this repository. `--skill '*'` installs every skill, and `-g` installs them for every project. Run `npx skills update -g --discover` later to get changed and new skills.
+Replace `OWNER` with the GitHub account that hosts this repository. `--skill '*'` installs every skill, and `-g` installs them for every project.
+
+## Update
+
+```sh
+npx skills update -g --discover
+```
+
+This gets changed skills and new ones.
 
 ## Test
 
