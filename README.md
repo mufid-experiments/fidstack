@@ -5,10 +5,10 @@ Agent skills for Claude Code, Cursor, Codex, and other agents that read `SKILL.m
 ## Install
 
 ```sh
-npx skills add OWNER/fidstack --skill '*' --agent claude-code -g
+npx skills add mufid-experiments/fidstack --skill '*' --agent claude-code -g
 ```
 
-Replace `OWNER` with the GitHub account that hosts this repository. `--skill '*'` installs every skill, and `-g` installs them for every project.
+`--skill '*'` installs every skill, and `-g` installs them for every project.
 
 ## Update
 
