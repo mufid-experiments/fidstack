@@ -23,10 +23,11 @@ Run every command from REPO. Repeat these steps:
    - `RESULT: blocked`, or no `RESULT` line: run `ruby SCRIPT finish ID --status blocked --result "SUMMARY PR WORKTREE"`, with the question or failure as SUMMARY.
 
    If `finish` fails, run it again until it succeeds. Never claim the next action before this one is recorded.
-4. After `merged` or `done`, remove the agent's worktree if it still exists, with `git worktree remove --force WORKTREE`. Then delete the local branch BRANCH, and the branch named `worktree-` plus the worktree's folder name if it exists. Keep the worktree of a blocked action, because it can hold work that was never pushed.
-5. Go back to step 1.
+4. Report the recorded outcome to the main conversation. Call SendMessage with `to: "main"` and the message `agentmemory ID: STATUS. RESULT`, where STATUS and RESULT are the values that you passed to `finish`. Load SendMessage with ToolSearch, query `select:SendMessage`, if it is deferred. If the send fails, continue.
+5. After `merged` or `done`, remove the agent's worktree if it still exists, with `git worktree remove --force WORKTREE`. Then delete the local branch BRANCH, and the branch named `worktree-` plus the worktree's folder name if it exists. Keep the worktree of a blocked action, because it can hold work that was never pushed.
+6. Go back to step 1.
 
-Write one line per action, and no other output.
+Send one message per action, and write no other output.
 
 ## Action agent prompt
 
