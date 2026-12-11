@@ -1,4 +1,4 @@
-# Runs skills/agentmemoryloop-start/scripts/agentmemory_loop.rb against a fake AgentMemory server
+# Runs skills/agentmemoryloop/scripts/agentmemory_loop.rb against a fake AgentMemory server
 # and a temporary git repository.
 #
 #   ruby test/agentmemory_loop_test.rb
@@ -12,7 +12,7 @@ require "socket"
 require "tmpdir"
 require "uri"
 
-LOOP = File.expand_path("../skills/agentmemoryloop-start/scripts/agentmemory_loop.rb", __dir__)
+LOOP = File.expand_path("../skills/agentmemoryloop/scripts/agentmemory_loop.rb", __dir__)
 # Keeps the developer's own AgentMemory and Claude settings out of the script under test.
 ISOLATED_ENV = { "AGENTMEMORY_SECRET" => nil, "CLAUDE_CONFIG_DIR" => nil }.freeze
 
