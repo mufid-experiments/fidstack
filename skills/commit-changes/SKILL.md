@@ -1,7 +1,7 @@
 ---
 name: commit-changes
 description: Commit every change in the current GitHub repository, open a pull request, wait for its CI checks, and merge it. Use for /commit-changes, and when the user asks to commit their changes, open a PR, and merge it in one go.
-compatibility: Needs git, and the GitHub CLI (gh) logged in with push and merge rights on the repository.
+compatibility: Needs git, and the GitHub CLI (gh) logged in with push and merge rights on the repository. Inside Conductor, it also uses Conductor's control tools when they are available.
 ---
 
 # Commit changes
@@ -9,6 +9,8 @@ compatibility: Needs git, and the GitHub CLI (gh) logged in with push and merge 
 Ship the working tree as a merged pull request. This skill merges without a human review, so run it only when the user asks for it.
 
 DEFAULT, BRANCH, NUMBER, URL, and SHA are values that you find in the steps below.
+
+Run `printenv CONDUCTOR_WORKSPACE_PATH` first. If it prints a path, you run inside a Conductor workspace, and steps 4, 7, and 8 say what changes.
 
 ## 1. Check that there is something to ship
 
@@ -40,6 +42,7 @@ Run `git branch --show-current`. If it prints DEFAULT or nothing, run `git switc
 1. Run `git push -u origin BRANCH`. If the remote branch has commits that you lack, run `git pull --rebase origin BRANCH` and push again. Never force-push.
 2. Run `gh pr view --json number,url,state,isDraft`. If `state` is `OPEN`, reuse that pull request. If `isDraft` is true, run `gh pr ready NUMBER`, because GitHub does not merge a draft.
 3. Otherwise, run `gh pr create --base DEFAULT --title TITLE --body BODY`. Use the commit subject as TITLE. Give BODY a `## Summary` and a `## Test plan`. The command prints URL, and NUMBER is its last part.
+4. Inside Conductor, call Conductor's `LinkPullRequest` with URL and a new UUID as `id`, so that the workspace shows the pull request. If you retry, reuse the UUID. Linking a pull request that the workspace already has is safe. Skip this item if the tool is not available, even as a deferred tool.
 
 ## 5. Wait for CI
 
@@ -66,9 +69,10 @@ Run `git branch --show-current`. If it prints DEFAULT or nothing, run `git switc
 ## 7. Confirm and clean up
 
 1. Run `gh pr view NUMBER --json state -q .state`. Continue only when it prints `MERGED`. Otherwise, stop and report URL.
-2. Run `git push origin --delete BRANCH`. If the remote already deleted the branch, go on.
-3. Run `git switch DEFAULT`, then `git pull --ff-only`. If the switch fails, for example because DEFAULT is checked out in another worktree, stay on BRANCH and say so.
-4. If the switch worked, run `git branch -D BRANCH`. Use `-D`, because git does not see a squashed branch as merged.
+2. Run `git push origin --delete BRANCH`. If the remote already deleted the branch, go on. Do this inside Conductor too, because Conductor never deletes the remote branch.
+3. Inside Conductor, stay on BRANCH and keep it. Conductor shows the pull request of the branch that the workspace has checked out, and archiving the workspace removes the worktree. Then call Conductor's `WhoAmI`. If its `workspace.statusSource` is not `derived`, someone set the status by hand, so call `SetWorkspaceStatus` with `workspace.id` and status `null`. The status then follows the merged pull request and shows done. Skip the calls if the tools are not available.
+4. Outside Conductor, run `git switch DEFAULT`, then `git pull --ff-only`. If the switch fails, for example because DEFAULT is checked out in another worktree, stay on BRANCH and say so.
+5. If the switch worked, run `git branch -D BRANCH`. Use `-D`, because git does not see a squashed branch as merged.
 
 ## 8. Report
 
@@ -78,4 +82,5 @@ Tell the user:
 - The merge commit, from `gh pr view NUMBER --json mergeCommit -q .mergeCommit.oid`.
 - Each check and its result, or that the repository has no CI.
 - The files that you skipped as secrets.
-- Any cleanup from step 7 that did not happen.
+- Any cleanup from step 7 that did not happen. Inside Conductor, staying on BRANCH is the plan, not a failure.
+- Inside Conductor, any `LinkPullRequest` or `SetWorkspaceStatus` call that failed.
