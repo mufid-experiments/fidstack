@@ -1,7 +1,6 @@
 ---
 name: agentmemoryloop-push
-description: Queue a task as an AgentMemory action for the current repository, so that the agentmemory-watch loop picks it up and ships it as a merged pull request. Inside Conductor, start a Conductor workspace that does the action instead. Use for /agentmemoryloop-push, and whenever the user wants to add, queue, or hand off a task to the AgentMemory loop or the background watcher.
-compatibility: Needs the agentmemoryloop skill installed in the same skills folder. Inside Conductor, it also needs Conductor's control tools and the pstack plugin (poteto-mode).
+description: Queue a task as an AgentMemory action for the current repository.
 ---
 
 # Push an action
