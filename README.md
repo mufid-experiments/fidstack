@@ -8,15 +8,11 @@ Agent skills for Claude Code, Cursor, Codex, and other agents that read `SKILL.m
 npx skills add mufid-experiments/fidstack --skill '*' --agent claude-code -g
 ```
 
-`--skill '*'` installs every skill, and `-g` installs them for every project.
-
 ## Update
 
 ```sh
 npx skills update -g --discover
 ```
-
-This gets changed skills and new ones.
 
 ## Test
 
