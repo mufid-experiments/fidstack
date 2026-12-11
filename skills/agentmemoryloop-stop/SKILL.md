@@ -1,12 +1,12 @@
 ---
 name: agentmemoryloop-stop
 description: Stop the agentmemory-watch loop that /agentmemoryloop-start began in the current repository, and report what it finished. Use for /agentmemoryloop-stop, and whenever the user wants the AgentMemory loop, the watcher, or background action processing to stop.
-compatibility: Needs the agentmemoryloop-start skill installed in the same skills folder, and Ruby 4 or newer.
+compatibility: Needs the agentmemoryloop skill installed in the same skills folder.
 ---
 
 # Stop the AgentMemory loop
 
-SCRIPT is `../agentmemoryloop-start/scripts/agentmemory_loop.rb` from this skill's folder. Run it from the repository.
+Read [../agentmemoryloop/SKILL.md](../agentmemoryloop/SKILL.md) first. It defines SCRIPT and names the loop's agents and branches.
 
 ## Stop after the current action
 
