@@ -6,10 +6,13 @@
 #   ruby agentmemory_loop.rb finish ID --status done|blocked --result TEXT
 #   ruby agentmemory_loop.rb stop [--release]                      ask the watcher to stop after its current action
 #   ruby agentmemory_loop.rb status
-#   ruby agentmemory_loop.rb push --title TEXT [--description TEXT] [--priority 1-10] [--tag TAG]...
+#   ruby agentmemory_loop.rb push --title TEXT [--description TEXT] [--priority 1-10] [--tag TAG]... [--agent NAME]
+#   ruby agentmemory_loop.rb requeue ID --agent NAME               return an action assigned to NAME to the queue
 #
 # A run watches the actions whose project is the repository path or its folder name, plus each --project.
 # next claims only pending, unblocked, unleased actions, and skips those tagged needs-decision.
+# push --agent marks the action active for that agent, so next never claims it; that agent records the
+# outcome with finish, which needs no run. requeue undoes the claim if the agent never starts.
 # Exit status of next: 0 claimed an action, 3 stop requested, 4 nothing to claim within --wait.
 # Every command: 1 AgentMemory or git failed, 2 usage error.
 #
@@ -176,8 +179,8 @@ class WatchLoop
       raise LoopError, "a run is already recorded (#{previous['agent_id']}, started #{previous['started_at']}" \
                        "#{previous['current'] ? ", working on #{previous['current']['id']}" : ''}); use --force to replace it"
     end
-    worker = worker_brief || raise(LoopError, "pstack is not installed, and every action agent runs poteto-mode")
-    return_claim(previous) if previous
+    worker = required_worker_brief
+    return_claim(previous.dig("current", "id"), previous["agent_id"]) if previous
 
     state = {
       "agent_id" => "agentmemory-watch-#{Socket.gethostname.split('.').first}-#{SecureRandom.hex(3)}",
@@ -217,12 +220,15 @@ class WatchLoop
   end
 
   def finish(id, status:, result:)
-    state = @run.state!
+    state = @run.state
     action = @api.update(id, status: status, result: result)
-    @api.release(id, state["agent_id"])
-    state["finished"] << { "id" => id, "title" => action["title"], "status" => status, "result" => result, "at" => now }
-    state["current"] = nil if state.dig("current", "id") == id
-    @run.save(state)
+    # A Conductor workspace finishes its own action, which no run claimed; the run's files stay as they are.
+    if state&.dig("current", "id") == id
+      @api.release(id, state["agent_id"])
+      state["finished"] << { "id" => id, "title" => action["title"], "status" => status, "result" => result, "at" => now }
+      state["current"] = nil
+      @run.save(state)
+    end
     puts "#{id} #{status}"
     0
   end
@@ -231,7 +237,7 @@ class WatchLoop
     state = @run.state!
     @run.request_stop
     if release
-      return_claim(state)
+      return_claim(state.dig("current", "id"), state["agent_id"])
       state["current"] = nil
       @run.save(state)
     end
@@ -249,13 +255,26 @@ class WatchLoop
     0
   end
 
-  # The project is the repository path, which start always watches.
-  def push(title:, description:, priority:, tags:)
+  # The project is the repository path, which start always watches. The server creates every action pending,
+  # so the agent's claim is a second call. Unlike a lease, the claim does not expire.
+  def push(title:, description:, priority:, tags:, agent:)
+    worker = required_worker_brief if agent
     fields = { title: title, description: description, priority: priority, tags: tags, project: @run.root, createdBy: "agentmemoryloop-push" }
     action = @api.create(fields.compact)
+    if agent
+      @api.update(action["id"], status: "active", assignedTo: agent)
+      puts "#{action['id']} assigned to #{agent} for #{@run.root}", "worker #{worker}"
+      return 0
+    end
+
     puts "#{action['id']} queued for #{@run.root}"
     live = @run.state && !@run.state["stopped_at"] && !@run.stop_requested?
     puts live ? "the running watcher claims it at its next poll" : "no watcher is running in this repository"
+    0
+  end
+
+  def requeue(id, agent:)
+    return_claim(id, agent) || raise(LoopError, "#{id} is not active for #{agent}; left it alone")
     0
   end
 
@@ -288,17 +307,21 @@ class WatchLoop
     3
   end
 
-  # Hands an earlier run's claim back to the queue, unless that run already finished the action.
-  def return_claim(state)
-    id = state.dig("current", "id")
+  # Hands an agent's claim back to the queue, unless the action is no longer assigned to it (finished, or taken over).
+  def return_claim(id, agent_id)
     return unless id
 
     action = @api.action(id)
-    return unless action && action["status"] == "active" && action["assignedTo"] == state["agent_id"]
+    return unless action && action["status"] == "active" && action["assignedTo"] == agent_id
 
-    @api.release(id, state["agent_id"])
+    @api.release(id, agent_id)
     @api.update(id, status: "pending", assignedTo: "")
     puts "returned #{id} to the queue"
+    true
+  end
+
+  def required_worker_brief
+    worker_brief || raise(LoopError, "pstack is not installed, and every action agent runs poteto-mode")
   end
 
   def worker_brief
@@ -315,7 +338,7 @@ end
 command = ARGV.shift
 options = { projects: [], force: false, wait: 540, interval: 15, release: false, tags: [] }
 parser = OptionParser.new do |o|
-  o.banner = "Usage: ruby #{File.basename($PROGRAM_NAME)} start|next|finish|stop|status|push [options]"
+  o.banner = "Usage: ruby #{File.basename($PROGRAM_NAME)} start|next|finish|stop|status|push|requeue [options]"
   o.on("--project NAME", "also watch this AgentMemory project (start; repeatable)") { |v| options[:projects] << v }
   o.on("--force", "replace a run that is still recorded (start)") { options[:force] = true }
   o.on("--wait SECONDS", Integer, "give up after this long with nothing to claim (next)") { |v| options[:wait] = v }
@@ -327,14 +350,16 @@ parser = OptionParser.new do |o|
   o.on("--description TEXT", "everything the action agent needs to know (push)") { |v| options[:description] = v }
   o.on("--priority N", Integer, "1 to 10, 10 first; default 5 (push)") { |v| options[:priority] = v }
   o.on("--tag TAG", "tag the action (push; repeatable)") { |v| options[:tags] << v }
+  o.on("--agent NAME", "assign the action to this agent, so next never claims it (push); the agent it is assigned to (requeue)") { |v| options[:agent] = v }
 end
 begin
   parser.parse!(ARGV)
-  id = ARGV.shift if command == "finish"
+  id = ARGV.shift if %w[finish requeue].include?(command)
   usable = case command
            when "start", "next", "stop", "status" then true
            when "finish" then id && options[:status] && options[:result]
            when "push" then options[:title]
+           when "requeue" then id && options[:agent]
            end
   raise OptionParser::ParseError, "missing or unknown arguments" unless usable && ARGV.empty?
 rescue OptionParser::ParseError => e
@@ -349,7 +374,8 @@ begin
        when "next" then app.next_action(wait: options[:wait], interval: options[:interval])
        when "finish" then app.finish(id, status: options[:status], result: options[:result])
        when "stop" then app.stop(release: options[:release])
-       when "push" then app.push(title: options[:title], description: options[:description], priority: options[:priority], tags: options[:tags])
+       when "push" then app.push(title: options[:title], description: options[:description], priority: options[:priority], tags: options[:tags], agent: options[:agent])
+       when "requeue" then app.requeue(id, agent: options[:agent])
        else app.status
        end
 rescue LoopError => e

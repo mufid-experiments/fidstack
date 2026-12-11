@@ -316,6 +316,82 @@ class AgentMemoryLoopTest < Minitest::Test
     assert_equal 5, @api.actions["act_1"]["priority"]
   end
 
+  def test_push_with_an_agent_assigns_the_action_so_the_watcher_never_claims_it
+    run_loop("start")
+    out, _err, status = run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
+
+    assert_equal 0, status.exitstatus
+    assert_match(%r{\Aact_1 assigned to ws-1 for #{Regexp.escape(@root)}\nworker .*/pstack/0\.10\.1/skills/poteto-mode/worker\.md\n\z}, out)
+    assert_equal ["active", "ws-1"], @api.actions["act_1"].values_at("status", "assignedTo")
+    assert_equal 4, run_loop("next", "--wait", "0").last.exitstatus
+  end
+
+  def test_push_with_an_agent_without_pstack_creates_nothing
+    FileUtils.rm_rf(File.join(@home, ".claude"))
+    _out, err, status = run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
+
+    assert_equal 1, status.exitstatus
+    assert_match(/pstack is not installed/, err)
+    assert_empty @api.actions
+  end
+
+  def test_finish_needs_no_run
+    run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
+    out, _err, status = run_loop("finish", "act_1", "--status", "done", "--result", "Merged #12")
+
+    assert_equal 0, status.exitstatus
+    assert_equal "act_1 done\n", out
+    assert_equal ["done", "Merged #12"], @api.actions["act_1"].values_at("status", "result")
+    assert_match(/no run in this repository/, run_loop("status")[1])
+  end
+
+  def test_finish_of_an_action_the_run_did_not_claim_leaves_the_run_alone
+    seed_queue
+    run_loop("start")
+    run_loop("next", "--wait", "0")
+    pushed, = run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
+    id = pushed[/\A\S+/]
+    _out, _err, status = run_loop("finish", id, "--status", "done", "--result", "Merged #12")
+    report = run_loop("status").first
+
+    assert_equal 0, status.exitstatus
+    assert_equal "done", @api.actions[id]["status"]
+    assert_match(/working on by-name/, report)
+    assert_match(/^finished 0$/, report)
+  end
+
+  def test_a_repeated_finish_records_the_action_once
+    seed_queue
+    run_loop("start")
+    run_loop("next", "--wait", "0")
+    2.times { run_loop("finish", "by-name", "--status", "done", "--result", "ok") }
+
+    assert_match(/^finished 1$/, run_loop("status").first)
+  end
+
+  def test_requeue_returns_the_agents_action_to_the_queue
+    run_loop("start")
+    run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
+    out, _err, status = run_loop("requeue", "act_1", "--agent", "ws-1")
+    claimed, = run_loop("next", "--wait", "0")
+
+    assert_equal 0, status.exitstatus
+    assert_equal "returned act_1 to the queue\n", out
+    assert_equal "act_1", JSON.parse(claimed)["id"]
+  end
+
+  def test_requeue_leaves_alone_an_action_assigned_to_another_agent
+    seed_queue
+    run_loop("start")
+    run_loop("next", "--wait", "0")
+    _out, err, status = run_loop("requeue", "by-name", "--agent", "ws-1")
+
+    assert_equal 1, status.exitstatus
+    assert_match(/by-name is not active for ws-1; left it alone/, err)
+    assert_equal "active", @api.actions["by-name"]["status"]
+    assert_match(/\Aagentmemory-watch-/, @api.actions["by-name"]["assignedTo"])
+  end
+
   def test_start_after_a_stopped_run_needs_no_force
     run_loop("start")
     run_loop("stop")
@@ -414,6 +490,11 @@ class AgentMemoryLoopTest < Minitest::Test
     assert_equal 2, run_loop("finish", "by-name", "--status", "maybe", "--result", "x").last.exitstatus
     assert_equal 2, run_loop("watch").last.exitstatus
     assert_equal 2, run_loop("push", "--description", "no title").last.exitstatus
+  end
+
+  def test_requeue_without_an_id_or_an_agent_is_a_usage_error
+    assert_equal 2, run_loop("requeue", "act_1").last.exitstatus
+    assert_equal 2, run_loop("requeue", "--agent", "ws-1").last.exitstatus
   end
 
   def test_status_before_any_run_says_so
