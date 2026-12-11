@@ -14,7 +14,7 @@ DESCRIPTION is the app that the user describes, in the command arguments or in t
 
 ## 1. Check the repository
 
-1. Run `git rev-parse --show-toplevel`. If it fails, stop. Tell the user to run the skill in a blank git repository, for example one from `gh repo create NAME --private --clone`.
+1. Run `git rev-parse --show-toplevel`. If it fails, stop. Tell the user to run the skill in a blank git repository, which is empty or contains only files that GitHub adds to a new repository, such as `README.md`. For example, the user can create one with `gh repo create NAME --private --clone`.
 2. Run `git ls-files --cached --others --exclude-standard`. The repository is blank when the list contains only files that GitHub adds to a new repository: `README*`, `LICENSE*`, `.gitignore`, and `.gitattributes`. If the list contains any other file, stop and name the files, because this skill plans new apps only.
 3. Run `gh repo view --json name,url,hasIssuesEnabled`.
    - If the command fails because the repository has no GitHub remote, ask whether to create a private repository with `gh repo create NAME --private --source . --remote origin`. Recommend the folder name as NAME.
