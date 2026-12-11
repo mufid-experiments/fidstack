@@ -1,6 +1,6 @@
 Read WORKER before anything else.
 
-Goal: complete AgentMemory action ID in this Conductor workspace, ship it as a merged pull request, record the outcome in AgentMemory, and end. The user queued this action. They gave you the authority to commit, push, open the pull request, and merge it, without asking.
+Goal: complete AgentMemory action ID in this Conductor workspace, ship it as a merged pull request, record the outcome in AgentMemory, report it to the session that started this workspace, and end. The user queued this action. They gave you the authority to commit, push, open the pull request, and merge it, without asking.
 
 Title: TITLE
 Priority: PRIORITY
@@ -21,7 +21,8 @@ This workspace is a git worktree on its own branch, made from the newest default
    - Merged: `ruby SCRIPT finish ID --status done --result "Merged <PR URL>. <summary>"`
    - Done without a change: `ruby SCRIPT finish ID --status done --result "<summary>"`
    - Blocked, or any other outcome: `ruby SCRIPT finish ID --status blocked --result "<question or failure> <PR URL or none> <worktree>"`
-6. Start your reply with these four lines:
+6. Report the recorded outcome to the session that started this workspace. Call Conductor's `WhoAmI`. If its session has a `createdBySessionId`, call Conductor's `SendSessionMessage` with that session id, a new UUID as messageId, mode `queue`, and the message `agentmemory ID: <status>. <result>`, where `<status>` and `<result>` are the values that you passed to `finish`. If the send fails, continue.
+7. Start your reply with these four lines:
    RESULT: merged, done, or blocked
    PR: the pull request URL, or none
    WORKTREE: the output of `git rev-parse --show-toplevel`

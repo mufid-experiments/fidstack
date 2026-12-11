@@ -30,7 +30,7 @@ Read [../agentmemoryloop/SKILL.md](../agentmemoryloop/SKILL.md) first. It define
 
 ## Start a Conductor workspace
 
-The workspace's first session does the action and records the outcome in AgentMemory, so the action ends as it does in the loop. Do steps 1 to 3 once per action.
+The workspace's first session does the action, records the outcome in AgentMemory, and reports it to this session, so the action ends as it does in the loop. Do steps 1 to 3 once per action.
 
 1. Generate three UUIDs for WORKSPACE_ID, SESSION_ID, and MESSAGE_ID:
 

@@ -14,6 +14,7 @@ SCRIPT is the absolute path of `scripts/agentmemory_loop.rb` in this skill's fol
 - A repository has one run at a time. The run is recorded in `<git common dir>/agentmemoryloop/`, so all worktrees of the repository share it.
 - `agentmemory-watch`, a background subagent, does the run. For each action, it starts an action agent named `agentmemory` followed by the action id, and waits for its report.
 - The action agent works in its own worktree, on the branch `agentmemory/ID`. The action ends as a pull request merged into the default branch without the user's review, or as a blocked action with a question in its result.
+- After the watcher records an action, it sends one line to the session that started the loop: the action id, the status, and the result. A Conductor workspace from `/agentmemoryloop-push` sends the same line to the session that created it.
 - The run claims pending actions that no agent leases, whose project is the repository path or its folder name. Each `--project` given to `start` adds a project.
 - Priority goes from 1 to 10. 10 runs first, and the default is 5.
 - The run skips actions tagged `needs-decision`. They stay in AgentMemory for the user.
