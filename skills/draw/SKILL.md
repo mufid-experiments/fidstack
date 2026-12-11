@@ -1,7 +1,7 @@
 ---
 name: draw
-description: Explain something to the user with a picture. A Sonnet subagent draws the picture as an SVG, renders it to a PNG with rsvg-convert, checks the PNG, and reports back. Use for /draw, and whenever a picture would explain something better than text, such as a diagram, a layout, a flow, or a comparison, even when the user does not ask for a drawing.
-compatibility: Needs librsvg's rsvg-convert, which `brew install librsvg` installs. Draws in a Claude Code subagent, or in the agent itself when it cannot start one. Shows the pictures inline in Conductor. Elsewhere, gives their paths and opens them in Preview on macOS.
+description: Explain something to the user with a picture. Use whenever a picture would explain something better than text, such as a diagram, a layout, a flow, or a comparison, even when the user does not ask for a drawing.
+compatibility: Needs librsvg's rsvg-convert.
 ---
 
 # Draw
