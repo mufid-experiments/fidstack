@@ -20,7 +20,7 @@ A repository runs at most one agentmemoryloop agent. Start one only when none ru
    - subagent_type: `fidstack:agentmemoryloop`
    - description: `agentmemoryloop`
    - run_in_background: true, if the Agent tool has that parameter
-   - no model, so it runs on this session's model
+   - no model, so it runs on Sonnet, the model in its definition
    - prompt: the text below, with REPO replaced by the repository path, RUN by the run id on the script's `run` line, SCRIPT by the script's absolute path, and WORKER by the path on the script's `worker` line
 
      ```
