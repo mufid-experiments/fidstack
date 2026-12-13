@@ -1,6 +1,6 @@
 # fidstack
 
-A Claude Code plugin marketplace with one plugin, `fidstack`. The plugin holds agent skills, and the `agentmemoryloop` agent that does the AgentMemory loop. Other agents that read `SKILL.md` files can use most of the skills too.
+A Claude Code plugin marketplace with one plugin, `fidstack`. The plugin holds agent skills, the `agentmemoryloop` agent that does the AgentMemory loop, and the `draw` agent that draws the pictures of the draw skill. Other agents that read `SKILL.md` files can use most of the skills too.
 
 ## Install
 
