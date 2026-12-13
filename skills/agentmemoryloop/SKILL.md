@@ -2,7 +2,7 @@
 name: agentmemoryloop
 description: Run the AgentMemory loop of the current repository, which works off its AgentMemory actions as merged pull requests in the background. The first argument picks the subcommand. `push` queues or hands off a task as an action, `start` starts the loop, `stop` stops it, and `status` or no argument reports whether the loop runs and what it did. Use for /fidstack:agentmemoryloop, and whenever the user wants to queue a task for the loop, start or stop the loop or the watcher, or asks whether it runs or what it did. Pass the subcommand as the first argument.
 argument-hint: "[push <task> | start [project ...] | stop [now] | status]"
-compatibility: Needs the fidstack Claude Code plugin (its agentmemoryloop agent), a running AgentMemory server, git, and Ruby 4 or newer. `start` also needs the pstack plugin (poteto-mode) and the GitHub CLI with push and merge rights.
+compatibility: Needs the fidstack Claude Code plugin (its agentmemoryloop agent and its Stop hook), a running AgentMemory server, git, and Ruby 4 or newer. In Conductor, the loop also needs sqlite3 to read Conductor's database. `start` also needs the pstack plugin (poteto-mode) and the GitHub CLI with push and merge rights.
 ---
 
 # AgentMemory loop
@@ -34,6 +34,7 @@ For any other first word, show the user these examples, and do nothing else:
 - The agentmemoryloop agent and its action agents run on Sonnet.
 - A repository has one run, and one agentmemoryloop agent, at a time. The run is recorded in `<git common dir>/agentmemoryloop/`, so all worktrees of the repository share it.
 - The run belongs to the Claude Code session that started it, because the agent lives in that session. `start` refuses while that session is open, and replaces the run once that session closes. Every claim names its run, so an agent whose run was replaced ends at its next poll.
+- In Conductor, a queued message waits until the session's turn ends, and the turn lasts as long as the agent runs. So when a message waits for the session that started the loop, the agent ends at its next poll. The session answers the message. Then the plugin's Stop hook tells it to run `start`, which resumes the same run. This repeats until the user stops the loop. A message that arrives during an action waits until the action ends.
 - The action agent works in its own worktree, on the branch `agentmemory/ID`. The action ends as a pull request merged into the default branch without the user's review, or as a blocked action with a question in its result.
 - After the watcher records an action, it sends one line to the session that started the loop: the action id, the status, and the result. A Conductor workspace from `/fidstack:agentmemoryloop push` sends the same line to the session that created it.
 - The run claims pending actions that no agent leases, whose project is the repository path or its folder name. Each `--project` given to `start` adds a project.

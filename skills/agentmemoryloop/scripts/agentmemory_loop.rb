@@ -8,6 +8,7 @@
 #   ruby agentmemory_loop.rb status
 #   ruby agentmemory_loop.rb push --title TEXT [--description TEXT] [--priority 1-10] [--tag TAG]... [--agent NAME]
 #   ruby agentmemory_loop.rb requeue ID --agent NAME               return an action assigned to NAME to the queue
+#   ruby agentmemory_loop.rb turn-end                              the plugin's Stop hook: start a yielded run again
 #
 # A run watches the actions whose project is the repository path or its folder name, plus each --project.
 # next claims only pending, unblocked, unleased actions, and skips those tagged needs-decision.
@@ -16,9 +17,14 @@
 # A run belongs to the Claude Code session that started it (CLAUDE_PID), because its agentmemoryloop agent
 # lives in that session. start replaces a run that is stopped, that belongs to this session, or whose session
 # closed. It refuses a run whose session is still open, or unknown, unless --force.
-# Exit status of start: 0 started, 5 the run of another open session goes on.
-# Exit status of next: 0 claimed an action, 3 the run is stopped or replaced, 4 nothing to claim within --wait.
-# Every command: 1 AgentMemory or git failed, 2 usage error.
+# Conductor sends a queued message only after the session's turn ends, and the turn lasts while the
+# agentmemoryloop agent runs. So next yields the run to a waiting message, and its agent ends. Once the session
+# has answered, turn-end tells it to run start, which resumes the yielded run of its own session.
+# Exit status of start: 0 started, 5 the run of another open session goes on, 6 a message waits for this Conductor
+# session, so the run yielded at once and no agent may start before the session answers it.
+# Exit status of next: 0 claimed an action, 3 the run is stopped or replaced, 4 nothing to claim within --wait,
+# 6 a message waits for the run's Conductor session, so the run yielded.
+# Every command but turn-end: 1 AgentMemory or git failed, 2 usage error. turn-end exits 0 and never writes to stderr.
 #
 # The server is AGENTMEMORY_URL (default http://localhost:3111). The secret is read in the same order as
 # the AgentMemory MCP: AGENTMEMORY_SECRET, then ~/.agentmemory/.env, then ~/.agentmemory/secret.
@@ -119,17 +125,17 @@ class AgentMemory
   end
 end
 
-# The run's files. state.json is written by start, next, finish and stop --release; the stop file by stop.
+# The run's files. state.json is written by start, next, finish and stop; the stop file by stop.
 # state is read afresh on every call, because a waiting next must see a start in another session.
 class Run
   attr_reader :root
 
-  def initialize
-    common, err, status = Open3.capture3("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+  def initialize(dir = Dir.pwd)
+    common, err, status = Open3.capture3("git", "rev-parse", "--path-format=absolute", "--git-common-dir", chdir: dir)
     raise LoopError, "not inside a git repository: #{err.strip}" unless status.success?
 
     @dir = File.join(common.strip, "agentmemoryloop")
-    @root = File.basename(common.strip) == ".git" ? File.dirname(common.strip) : Dir.pwd
+    @root = File.basename(common.strip) == ".git" ? File.dirname(common.strip) : dir
   end
 
   def state
@@ -180,19 +186,18 @@ class WatchLoop
 
   def start(projects:, force:)
     previous = @run.state
+    resume = previous && yielded?(previous) && in_this_session?(previous)
     refuse_to_replace(previous) if previous && !replaceable?(previous) && !force
     worker = required_worker_brief
     if previous
-      puts "replaced run #{previous['agent_id']}" unless previous["stopped_at"]
+      puts "#{resume ? 'resumed' : 'replaced'} run #{previous['agent_id']}" unless previous["stopped_at"]
       return_claim(previous.dig("current", "id"), previous["agent_id"])
     end
 
-    state = {
-      "agent_id" => "agentmemoryloop-#{Socket.gethostname.split('.').first}-#{SecureRandom.hex(3)}",
-      "session" => this_session,
-      "projects" => ([@run.root, File.basename(@run.root)] + projects).uniq,
-      "started_at" => now, "stopped_at" => nil, "current" => nil, "finished" => []
-    }
+    state = resume ? previous : { "agent_id" => "agentmemoryloop-#{Socket.gethostname.split('.').first}-#{SecureRandom.hex(3)}",
+                                  "projects" => [@run.root, File.basename(@run.root)], "started_at" => now, "finished" => [] }
+    state.merge!("session" => this_session, "projects" => (state["projects"] + projects).uniq,
+                 "stopped_at" => nil, "yielded_at" => nil, "current" => nil)
     queue, skipped = candidates(state["projects"]).partition { |action| claimable?(action) }
     @run.clear_stop
     @run.save(state)
@@ -200,6 +205,8 @@ class WatchLoop
     puts "worker #{worker}"
     puts "queue #{queue.size}#{skipped.empty? ? '' : ", plus #{skipped.size} tagged #{SKIP_TAG}"}"
     queue.each { |action| puts "  #{action['id']} p#{action['priority']} #{action['title']}" }
+    return yielded(state) if message_waiting?(state["session"])
+
     0
   end
 
@@ -210,6 +217,7 @@ class WatchLoop
       state = @run.state!
       return replaced(state, run) if state["agent_id"] != run
       return stopped(state) if @run.stop_requested?
+      return yielded(state) if message_waiting?(state["session"])
 
       begin
         action = candidates(state["projects"]).select { |a| claimable?(a) }.find { |a| @api.acquire(a["id"], state["agent_id"]) }
@@ -240,11 +248,11 @@ class WatchLoop
     0
   end
 
-  # --release means the caller has stopped the agentmemoryloop agent, so the run is over at once.
+  # --release means the caller has stopped the agentmemoryloop agent, and a yielded run has none, so the run is over at once.
   def stop(release:)
     state = @run.state!
     @run.request_stop
-    if release
+    if release || yielded?(state)
       return_claim(state.dig("current", "id"), state["agent_id"])
       state["current"] = nil
       state["stopped_at"] ||= now
@@ -259,6 +267,7 @@ class WatchLoop
     if (session = state["session"])
       puts "session #{session['id']} pid #{session['pid']}#{session_open?(state) ? '' : ', closed'}"
     end
+    puts "yielded at #{state['yielded_at']} to a message for its session; `start` resumes it" if yielded?(state)
     puts "stop requested" if @run.stop_requested? && !state["stopped_at"]
     current = state["current"]
     puts current ? "working on #{current['id']} #{current['title']} since #{current['claimed_at']}" : "idle"
@@ -289,6 +298,19 @@ class WatchLoop
   def requeue(id, agent:)
     return_claim(id, agent) || raise(LoopError, "#{id} is not active for #{agent}; left it alone")
     0
+  end
+
+  # Returns the Stop hook's decision as JSON, or nil to let the turn end. stop_hook_active means that this turn
+  # goes on because of an earlier decision, and a second one could keep the session from ever stopping.
+  def turn_end(hook)
+    state = @run.state
+    return unless hook["stop_hook_active"] != true && state && yielded?(state) && in_this_session?(state)
+    return if message_waiting?(state["session"])
+
+    reason = "The agentmemoryloop of #{@run.root} ended its agent at #{state['yielded_at']}, so that a waiting message " \
+             "could reach this session. Start the loop again now: invoke the Skill tool with `fidstack:agentmemoryloop` " \
+             "and the argument `start`. If the user asked to stop the agentmemoryloop, run its `stop` subcommand instead."
+    JSON.generate(decision: "block", reason: reason)
   end
 
   private
@@ -326,16 +348,52 @@ class WatchLoop
     3
   end
 
+  def yielded(state)
+    state["yielded_at"] = now
+    @run.save(state)
+    puts "A message waits for this Conductor session, so run #{state['agent_id']} yields to it, and no agentmemoryloop " \
+         "agent may run. Conductor sends the message when this turn ends. Do not start an agent now. After the session " \
+         "answers the message, the plugin's Stop hook asks for `start`, which resumes run #{state['agent_id']}."
+    6
+  end
+
+  def yielded?(state)
+    state["yielded_at"] && !state["stopped_at"]
+  end
+
+  # Conductor's database is outside this script's control, so a read that fails counts as no message, and the loop
+  # works as it did before it yielded to messages.
+  def message_waiting?(session)
+    id, db = session&.values_at("conductor_id", "conductor_db")
+    return false unless id && db
+
+    sql = "SELECT count(*) FROM session_messages_inbox WHERE session_id = '#{id}' AND delivery_status = 'pending'"
+    out, err, status = Open3.capture3("sqlite3", "-init", "/dev/null", "-readonly", "-cmd", ".timeout 2000", db, sql)
+    raise LoopError, err.strip unless status.success?
+
+    Integer(out).positive?
+  rescue LoopError, ArgumentError, SystemCallError => e
+    warn "agentmemory_loop: cannot read Conductor's inbox, so the agent does not yield to messages: #{e.message}" unless @inbox_unreadable
+    @inbox_unreadable = true
+    false
+  end
+
+  # The Conductor keys are nil outside Conductor, which holds back no message there, so nothing yields.
+  # The Conductor id goes into SQL, so only a UUID counts.
   def this_session
     pid = Integer(ENV["CLAUDE_PID"].to_s, exception: false)
-    pid && { "id" => ENV["CLAUDE_CODE_SESSION_ID"], "pid" => pid }
+    pid && { "id" => ENV["CLAUDE_CODE_SESSION_ID"], "pid" => pid,
+             "conductor_id" => ENV["CONDUCTOR_SESSION_ID"].to_s[/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/],
+             "conductor_db" => ENV["CONDUCTOR_DB_PATH"] }
+  end
+
+  def in_this_session?(state)
+    pid = state.dig("session", "pid")
+    pid && pid == this_session&.dig("pid")
   end
 
   def replaceable?(state)
-    return true if state["stopped_at"]
-
-    pid = state.dig("session", "pid")
-    pid && (pid == this_session&.dig("pid") || !session_open?(state))
+    state["stopped_at"] || in_this_session?(state) || !session_open?(state)
   end
 
   # A run without a recorded session counts as open, because nothing shows that its watcher ended.
@@ -388,7 +446,7 @@ end
 command = ARGV.shift
 options = { projects: [], force: false, wait: 540, interval: 15, release: false, tags: [] }
 parser = OptionParser.new do |o|
-  o.banner = "Usage: ruby #{File.basename($PROGRAM_NAME)} start|next|finish|stop|status|push|requeue [options]"
+  o.banner = "Usage: ruby #{File.basename($PROGRAM_NAME)} start|next|finish|stop|status|push|requeue|turn-end [options]"
   o.on("--project NAME", "also watch this AgentMemory project (start; repeatable)") { |v| options[:projects] << v }
   o.on("--force", "replace the run of another session, even an open one (start)") { options[:force] = true }
   o.on("--run ID", "the run that the calling agent does, as start printed it (next)") { |v| options[:run] = v }
@@ -407,7 +465,7 @@ begin
   parser.parse!(ARGV)
   id = ARGV.shift if %w[finish requeue].include?(command)
   usable = case command
-           when "start", "stop", "status" then true
+           when "start", "stop", "status", "turn-end" then true
            when "next" then options[:run]
            when "finish" then id && options[:status] && options[:result]
            when "push" then options[:title]
@@ -417,6 +475,21 @@ begin
 rescue OptionParser::ParseError => e
   warn e.message, parser.help
   exit 2
+end
+
+# The Stop hook runs at the end of every turn of every session, in any folder, so it must not disturb a session
+# without a loop: it writes nothing but a decision, and whatever it cannot read (its input, a folder outside git,
+# a run) means no decision.
+if command == "turn-end"
+  $stderr.reopen(File::NULL)
+  decision = begin
+    hook = JSON.parse($stdin.read)
+    WatchLoop.new(Run.new(hook["cwd"] || Dir.pwd)).turn_end(hook)
+  rescue StandardError
+    nil
+  end
+  puts decision if decision
+  exit 0
 end
 
 begin

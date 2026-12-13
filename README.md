@@ -50,6 +50,8 @@ The agentmemoryloop skill works only in Claude Code with the plugin, because it 
 
 A repository runs one agent at most. The start subcommand starts nothing while the agent runs in this session or in another open Claude Code session. It replaces the run of a session that has closed.
 
+Conductor sends a queued message only after the session's turn ends, and the turn lasts as long as the agent runs. So in Conductor, the agent ends when a message waits for its session. After the session answers the message, the plugin's Stop hook (`hooks/hooks.json`) tells it to start the loop again. The loop keeps its run and its finished actions. It runs until you stop it, for example with `/fidstack:agentmemoryloop stop` or by saying "stop the agentmemoryloop".
+
 ## Test
 
 ```sh

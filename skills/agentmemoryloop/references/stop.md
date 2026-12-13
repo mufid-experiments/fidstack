@@ -5,6 +5,7 @@
 This is the default.
 
 1. Run `ruby SCRIPT stop`. The agentmemoryloop agent reads the request at its next poll.
+   - If the agent had ended for a message, no agent runs, and the run is over at once.
    - If the output says `idle`, the agent ends within 15 seconds.
    - Otherwise it ends after its action agent reports, which can take as long as the action does.
 2. Report the output: the actions that this run finished, each with its pull request or question, and the action still in progress.
