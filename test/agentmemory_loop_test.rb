@@ -13,8 +13,8 @@ require "tmpdir"
 require "uri"
 
 LOOP = File.expand_path("../skills/agentmemoryloop/scripts/agentmemory_loop.rb", __dir__)
-# Keeps the developer's own AgentMemory and Claude settings out of the script under test.
-ISOLATED_ENV = { "AGENTMEMORY_SECRET" => nil, "CLAUDE_CONFIG_DIR" => nil }.freeze
+# Keeps the developer's own AgentMemory, Claude settings, and Claude Code session out of the script under test.
+ISOLATED_ENV = { "AGENTMEMORY_SECRET" => nil, "CLAUDE_CONFIG_DIR" => nil, "CLAUDE_PID" => nil, "CLAUDE_CODE_SESSION_ID" => nil }.freeze
 
 # Plain-HTTP stand-in for the AgentMemory REST API, with the frontier, lease and update rules of 0.9.35.
 class FakeAgentMemory
@@ -153,7 +153,7 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_start_lists_the_queue_of_this_repository_only
     seed_queue
-    out, _err, status = run_loop("start")
+    out, _err, status = start_run
 
     assert_equal 0, status.exitstatus
     assert_match(/queue 2, plus 1 tagged needs-decision/, out)
@@ -163,8 +163,8 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_next_claims_the_best_action_and_prints_it
     seed_queue
-    run_loop("start")
-    out, _err, status = run_loop("next", "--wait", "0")
+    start_run
+    out, _err, status = claim("--wait", "0")
 
     assert_equal 0, status.exitstatus
     action = JSON.parse(out)
@@ -172,7 +172,7 @@ class AgentMemoryLoopTest < Minitest::Test
     assert_equal "Do by-name", action["description"]
     assert_equal "agentmemory/by-name", action["branch"]
     assert_equal "active", @api.actions["by-name"]["status"]
-    assert_match(/\Aagentmemory-watch-/, @api.actions["by-name"]["assignedTo"])
+    assert_match(/\Aagentmemoryloop-/, @api.actions["by-name"]["assignedTo"])
   end
 
   def test_next_skips_actions_that_another_agent_holds
@@ -180,8 +180,8 @@ class AgentMemoryLoopTest < Minitest::Test
     @api.add("leased", project: @root, priority: 10)
     @api.lease("leased", "someone-else")
     @api.steal << "by-name"
-    run_loop("start")
-    out, _err, status = run_loop("next", "--wait", "0")
+    start_run
+    out, _err, status = claim("--wait", "0")
 
     assert_equal 0, status.exitstatus
     assert_equal "by-path", JSON.parse(out)["id"]
@@ -190,8 +190,8 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_next_returns_4_when_nothing_is_claimable_within_the_wait
     @api.add("other-repo", project: "other", priority: 9)
-    run_loop("start")
-    out, _err, status = run_loop("next", "--wait", "1", "--interval", "1")
+    start_run
+    out, _err, status = claim("--wait", "1", "--interval", "1")
 
     assert_equal 4, status.exitstatus
     assert_match(/nothing to claim within 1 s/, out)
@@ -199,8 +199,8 @@ class AgentMemoryLoopTest < Minitest::Test
   end
 
   def test_next_picks_up_an_action_created_while_it_waits
-    run_loop("start")
-    waiting = Thread.new { run_loop("next", "--wait", "10", "--interval", "1") }
+    start_run
+    waiting = Thread.new { claim("--wait", "10", "--interval", "1") }
     sleep 1.5
     @api.add("late", project: @root)
     out, _err, status = waiting.value
@@ -211,9 +211,9 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_stop_ends_the_run_at_the_next_poll_without_claiming
     seed_queue
-    run_loop("start")
+    start_run
     stop_out, _err, stop_status = run_loop("stop")
-    out, _err, status = run_loop("next", "--wait", "5")
+    out, _err, status = claim("--wait", "5")
 
     assert_equal 0, stop_status.exitstatus
     assert_match(/stop requested\nidle/, stop_out)
@@ -224,8 +224,8 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_finish_done_records_the_result_and_frees_the_watcher
     seed_queue
-    run_loop("start")
-    run_loop("next", "--wait", "0")
+    start_run
+    claim("--wait", "0")
     _out, _err, status = run_loop("finish", "by-name", "--status", "done", "--result", "Committed abc123 on agentmemory/by-name")
 
     assert_equal 0, status.exitstatus
@@ -239,44 +239,100 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_finish_blocked_keeps_the_action_out_of_the_queue
     seed_queue
-    run_loop("start")
-    run_loop("next", "--wait", "0")
+    start_run
+    claim("--wait", "0")
     run_loop("finish", "by-name", "--status", "blocked", "--result", "Which login provider should replace SSO?")
-    out, = run_loop("next", "--wait", "0")
+    out, = claim("--wait", "0")
 
     assert_equal "blocked", @api.actions["by-name"]["status"]
     assert_equal "by-path", JSON.parse(out)["id"]
   end
 
   def test_finish_of_an_unknown_action_fails
-    run_loop("start")
+    start_run
     _out, err, status = run_loop("finish", "missing", "--status", "done", "--result", "x")
 
     assert_equal 1, status.exitstatus
     assert_match(/cannot update missing: action not found/, err)
   end
 
-  def test_stop_release_returns_the_current_action_to_the_queue
+  def test_stop_release_returns_the_current_action_to_the_queue_and_ends_the_run
     seed_queue
-    run_loop("start")
-    run_loop("next", "--wait", "0")
+    start_run(env: session(Process.pid))
+    claim("--wait", "0")
     out, _err, status = run_loop("stop", "--release")
 
     assert_equal 0, status.exitstatus
     assert_match(/returned by-name to the queue/, out)
     assert_equal "pending", @api.actions["by-name"]["status"]
-    assert_match(/^idle$/, out)
+    assert_match(/, stopped .*\n.*\nidle$/, out)
+    assert_equal 0, start_run(env: session(Process.ppid)).last.exitstatus, "another session starts without --force"
   end
 
-  def test_start_refuses_a_recorded_run_and_force_returns_its_claim
+  def test_start_refuses_the_run_of_another_open_session
     seed_queue
-    first, = run_loop("start")
-    run_loop("next", "--wait", "0")
-    _out, err, refused = run_loop("start")
-    forced_out, _err, forced = run_loop("start", "--force")
+    start_run(env: session(Process.pid))
+    claim("--wait", "0")
+    _out, err, status = start_run(env: session(Process.ppid))
 
-    assert_equal 1, refused.exitstatus
-    assert_match(/working on by-name.*--force/, err)
+    assert_equal 5, status.exitstatus
+    assert_match(/session session-#{Process.pid} \(pid #{Process.pid}\), which is still open, working on by-name/, err)
+    assert_equal "active", @api.actions["by-name"]["status"], "the open session keeps its action"
+  end
+
+  def test_start_takes_over_the_run_of_a_closed_session
+    seed_queue
+    closed = closed_pid
+    first, = start_run(env: session(closed))
+    claim("--wait", "0")
+    out, _err, status = start_run(env: session(Process.pid))
+
+    assert_equal 0, status.exitstatus
+    assert_match(/\Areplaced run #{first[/^run (\S+)/, 1]}\nreturned by-name to the queue\n/, out)
+    assert_equal "pending", @api.actions["by-name"]["status"]
+  end
+
+  def test_start_in_the_same_session_replaces_its_run
+    seed_queue
+    start_run(env: session(Process.pid))
+    claim("--wait", "0")
+    out, _err, status = start_run(env: session(Process.pid))
+
+    assert_equal 0, status.exitstatus
+    assert_match(/returned by-name to the queue/, out)
+  end
+
+  def test_next_of_a_replaced_run_ends_without_claiming
+    seed_queue
+    start_run
+    old_run = @run_id
+    start_run("--force")
+    out, _err, status = claim("--wait", "0", run: old_run)
+
+    assert_equal 3, status.exitstatus
+    assert_match(/run #{old_run} was replaced by #{@run_id}; this watcher ends/, out)
+    assert_empty @api.calls("/agentmemory/leases/acquire")
+    assert_equal 0, claim("--wait", "0").last.exitstatus, "the new run claims"
+  end
+
+  def test_status_and_push_see_that_the_runs_session_closed
+    closed = closed_pid
+    start_run(env: session(closed))
+    pushed, = run_loop("push", "--title", "Later")
+
+    assert_match(/^session session-#{closed} pid #{closed}, closed$/, run_loop("status").first)
+    assert_match(/no watcher is running in this repository/, pushed)
+  end
+
+  def test_start_refuses_a_run_of_an_unknown_session_and_force_returns_its_claim
+    seed_queue
+    first, = start_run
+    claim("--wait", "0")
+    _out, err, refused = start_run
+    forced_out, _err, forced = start_run("--force")
+
+    assert_equal 5, refused.exitstatus
+    assert_match(/a session that this script cannot check, working on by-name.*--force/, err)
     assert_equal 0, forced.exitstatus
     assert_match(/returned by-name to the queue/, forced_out)
     assert_equal "pending", @api.actions["by-name"]["status"]
@@ -285,20 +341,20 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_force_leaves_alone_an_action_the_earlier_run_already_finished
     seed_queue
-    run_loop("start")
-    run_loop("next", "--wait", "0")
+    start_run
+    claim("--wait", "0")
     @api.actions["by-name"]["status"] = "done"
-    out, = run_loop("start", "--force")
+    out, = start_run("--force")
 
     refute_match(/returned/, out)
     assert_equal "done", @api.actions["by-name"]["status"]
   end
 
   def test_push_queues_an_action_that_the_watcher_claims
-    run_loop("start")
+    start_run
     out, _err, status = run_loop("push", "--title", "Add a CHANGELOG", "--description", "Create CHANGELOG.md.\nList 0.1.0.",
                                  "--priority", "8", "--tag", "docs", "--tag", "small")
-    claimed, = run_loop("next", "--wait", "0")
+    claimed, = claim("--wait", "0")
 
     assert_equal 0, status.exitstatus
     assert_match(/act_1 queued for #{Regexp.escape(@root)}\nthe running watcher claims it/, out)
@@ -317,13 +373,13 @@ class AgentMemoryLoopTest < Minitest::Test
   end
 
   def test_push_with_an_agent_assigns_the_action_so_the_watcher_never_claims_it
-    run_loop("start")
+    start_run
     out, _err, status = run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
 
     assert_equal 0, status.exitstatus
     assert_match(%r{\Aact_1 assigned to ws-1 for #{Regexp.escape(@root)}\nworker .*/pstack/0\.10\.1/skills/poteto-mode/worker\.md\n\z}, out)
     assert_equal ["active", "ws-1"], @api.actions["act_1"].values_at("status", "assignedTo")
-    assert_equal 4, run_loop("next", "--wait", "0").last.exitstatus
+    assert_equal 4, claim("--wait", "0").last.exitstatus
   end
 
   def test_push_with_an_agent_without_pstack_creates_nothing
@@ -347,8 +403,8 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_finish_of_an_action_the_run_did_not_claim_leaves_the_run_alone
     seed_queue
-    run_loop("start")
-    run_loop("next", "--wait", "0")
+    start_run
+    claim("--wait", "0")
     pushed, = run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
     id = pushed[/\A\S+/]
     _out, _err, status = run_loop("finish", id, "--status", "done", "--result", "Merged #12")
@@ -362,18 +418,18 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_a_repeated_finish_records_the_action_once
     seed_queue
-    run_loop("start")
-    run_loop("next", "--wait", "0")
+    start_run
+    claim("--wait", "0")
     2.times { run_loop("finish", "by-name", "--status", "done", "--result", "ok") }
 
     assert_match(/^finished 1$/, run_loop("status").first)
   end
 
   def test_requeue_returns_the_agents_action_to_the_queue
-    run_loop("start")
+    start_run
     run_loop("push", "--title", "Conductor task", "--agent", "ws-1")
     out, _err, status = run_loop("requeue", "act_1", "--agent", "ws-1")
-    claimed, = run_loop("next", "--wait", "0")
+    claimed, = claim("--wait", "0")
 
     assert_equal 0, status.exitstatus
     assert_equal "returned act_1 to the queue\n", out
@@ -382,30 +438,30 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_requeue_leaves_alone_an_action_assigned_to_another_agent
     seed_queue
-    run_loop("start")
-    run_loop("next", "--wait", "0")
+    start_run
+    claim("--wait", "0")
     _out, err, status = run_loop("requeue", "by-name", "--agent", "ws-1")
 
     assert_equal 1, status.exitstatus
     assert_match(/by-name is not active for ws-1; left it alone/, err)
     assert_equal "active", @api.actions["by-name"]["status"]
-    assert_match(/\Aagentmemory-watch-/, @api.actions["by-name"]["assignedTo"])
+    assert_match(/\Aagentmemoryloop-/, @api.actions["by-name"]["assignedTo"])
   end
 
   def test_start_after_a_stopped_run_needs_no_force
-    run_loop("start")
+    start_run
     run_loop("stop")
-    run_loop("next", "--wait", "0")
-    _out, _err, status = run_loop("start")
+    claim("--wait", "0")
+    _out, _err, status = start_run
 
     assert_equal 0, status.exitstatus
-    assert_equal 4, run_loop("next", "--wait", "0").last.exitstatus, "the new run is not stopped"
+    assert_equal 4, claim("--wait", "0").last.exitstatus, "the new run is not stopped"
   end
 
   def test_project_option_adds_a_project
     @api.add("shared", project: "agilecampus")
-    _out, _err, status = run_loop("start", "--project", "agilecampus")
-    out, = run_loop("next", "--wait", "0")
+    _out, _err, status = start_run("--project", "agilecampus")
+    out, = claim("--wait", "0")
 
     assert_equal 0, status.exitstatus
     assert_equal "shared", JSON.parse(out)["id"]
@@ -413,10 +469,10 @@ class AgentMemoryLoopTest < Minitest::Test
 
   def test_a_linked_worktree_shares_the_run_and_the_projects
     seed_queue
-    run_loop("start")
+    start_run
     worktree = File.join(@tmp, "watcher")
     git("worktree", "add", "-q", worktree)
-    out, _err, status = run_loop("next", "--wait", "0", chdir: worktree)
+    out, _err, status = claim("--wait", "0", chdir: worktree)
 
     assert_equal 0, status.exitstatus
     assert_equal "by-name", JSON.parse(out)["id"]
@@ -429,7 +485,7 @@ class AgentMemoryLoopTest < Minitest::Test
     FileUtils.mkdir_p(agentmemory)
     File.write(File.join(agentmemory, ".env"), "OTHER=1\nAGENTMEMORY_SECRET=\"from-env-file\" # comment\n")
     File.write(File.join(agentmemory, "secret"), "from-secret-file\n")
-    _out, _err, status = run_loop("start")
+    _out, _err, status = start_run
 
     assert_equal 0, status.exitstatus
     assert_equal ["Bearer from-env-file"], @api.requests.map { |request| request[:auth] }.uniq
@@ -440,12 +496,12 @@ class AgentMemoryLoopTest < Minitest::Test
     FileUtils.mkdir_p(File.join(@home, ".agentmemory"))
     File.write(File.join(@home, ".agentmemory", "secret"), "from-secret-file\n")
 
-    assert_equal 0, run_loop("start").last.exitstatus
+    assert_equal 0, start_run.last.exitstatus
   end
 
   def test_a_wrong_secret_fails_without_printing_it
     @api.secret = "right"
-    out, err, status = run_loop("start", env: { "AGENTMEMORY_SECRET" => "wrong-secret" })
+    out, err, status = start_run(env: { "AGENTMEMORY_SECRET" => "wrong-secret" })
 
     assert_equal 1, status.exitstatus
     assert_match(/HTTP 401 \(the secret does not match/, err)
@@ -453,7 +509,7 @@ class AgentMemoryLoopTest < Minitest::Test
   end
 
   def test_the_secret_never_goes_over_plain_http_to_another_host
-    _out, err, status = run_loop("start", env: { "AGENTMEMORY_SECRET" => "s", "AGENTMEMORY_URL" => "http://memory.example.com:3111" })
+    _out, err, status = start_run(env: { "AGENTMEMORY_SECRET" => "s", "AGENTMEMORY_URL" => "http://memory.example.com:3111" })
 
     assert_equal 1, status.exitstatus
     assert_match(/refusing to send the AgentMemory secret over plain HTTP/, err)
@@ -461,15 +517,15 @@ class AgentMemoryLoopTest < Minitest::Test
   end
 
   def test_start_fails_clearly_when_agentmemory_is_down
-    _out, err, status = run_loop("start", env: { "AGENTMEMORY_URL" => "http://127.0.0.1:#{closed_port}" })
+    _out, err, status = start_run(env: { "AGENTMEMORY_URL" => "http://127.0.0.1:#{closed_port}" })
 
     assert_equal 1, status.exitstatus
     assert_match(/cannot reach AgentMemory/, err)
   end
 
   def test_next_keeps_polling_through_an_outage
-    run_loop("start")
-    out, err, status = run_loop("next", "--wait", "2", "--interval", "1", env: { "AGENTMEMORY_URL" => "http://127.0.0.1:#{closed_port}" })
+    start_run
+    out, err, status = claim("--wait", "2", "--interval", "1", env: { "AGENTMEMORY_URL" => "http://127.0.0.1:#{closed_port}" })
 
     assert_equal 4, status.exitstatus
     assert_equal 1, err.scan("unreachable").size, "warns once, not on every poll"
@@ -489,6 +545,7 @@ class AgentMemoryLoopTest < Minitest::Test
     assert_equal 2, run_loop("finish", "by-name", "--status", "done").last.exitstatus
     assert_equal 2, run_loop("finish", "by-name", "--status", "maybe", "--result", "x").last.exitstatus
     assert_equal 2, run_loop("watch").last.exitstatus
+    assert_equal 2, run_loop("next", "--wait", "0").last.exitstatus, "next needs --run"
     assert_equal 2, run_loop("push", "--description", "no title").last.exitstatus
   end
 
@@ -505,14 +562,14 @@ class AgentMemoryLoopTest < Minitest::Test
   end
 
   def test_start_names_the_newest_pstack_worker_brief
-    out, = run_loop("start")
+    out, = start_run
 
     assert_match(%r{^worker .*/pstack/0\.10\.1/skills/poteto-mode/worker\.md$}, out)
   end
 
   def test_start_without_pstack_fails_before_recording_a_run
     FileUtils.rm_rf(File.join(@home, ".claude"))
-    _out, err, status = run_loop("start")
+    _out, err, status = start_run
 
     assert_equal 1, status.exitstatus
     assert_match(/pstack is not installed/, err)
@@ -536,6 +593,26 @@ class AgentMemoryLoopTest < Minitest::Test
     @api.add("decide", project: @root, priority: 8, tags: ["needs-decision"])
     @api.add("blocked", project: @root, priority: 7, status: "blocked")
     @api.add("done", project: @root, priority: 6, status: "done")
+  end
+
+  # Starts a run and keeps its id, which next needs, as the agentmemoryloop agent does.
+  def start_run(*args, **opts)
+    out, err, status = run_loop("start", *args, **opts)
+    @run_id = out[/^run (\S+)/, 1] if status.success?
+    [out, err, status]
+  end
+
+  def claim(*args, run: @run_id, **opts)
+    run_loop("next", "--run", run, *args, **opts)
+  end
+
+  # The Claude Code session that the script sees. A live pid stands for an open session.
+  def session(pid)
+    { "CLAUDE_PID" => pid.to_s, "CLAUDE_CODE_SESSION_ID" => "session-#{pid}" }
+  end
+
+  def closed_pid
+    Process.spawn(RbConfig.ruby, "-e", "0").tap { Process.wait(it) }
   end
 
   def run_loop(*args, env: {}, chdir: @repo)

@@ -1,8 +1,8 @@
 #!/usr/bin/env ruby
-# Feeds the agentmemory-watch subagent the AgentMemory actions of the current git repository.
+# Feeds the agentmemoryloop agent the AgentMemory actions of the current git repository.
 #
 #   ruby agentmemory_loop.rb start [--project NAME]... [--force]   begin a run and print its queue
-#   ruby agentmemory_loop.rb next [--wait 540] [--interval 15]      wait for an action, claim it, print it as JSON
+#   ruby agentmemory_loop.rb next --run ID [--wait 540] [--interval 15]  wait for an action, claim it, print it as JSON
 #   ruby agentmemory_loop.rb finish ID --status done|blocked --result TEXT
 #   ruby agentmemory_loop.rb stop [--release]                      ask the watcher to stop after its current action
 #   ruby agentmemory_loop.rb status
@@ -13,7 +13,11 @@
 # next claims only pending, unblocked, unleased actions, and skips those tagged needs-decision.
 # push --agent marks the action active for that agent, so next never claims it; that agent records the
 # outcome with finish, which needs no run. requeue undoes the claim if the agent never starts.
-# Exit status of next: 0 claimed an action, 3 stop requested, 4 nothing to claim within --wait.
+# A run belongs to the Claude Code session that started it (CLAUDE_PID), because its agentmemoryloop agent
+# lives in that session. start replaces a run that is stopped, that belongs to this session, or whose session
+# closed. It refuses a run whose session is still open, or unknown, unless --force.
+# Exit status of start: 0 started, 5 the run of another open session goes on.
+# Exit status of next: 0 claimed an action, 3 the run is stopped or replaced, 4 nothing to claim within --wait.
 # Every command: 1 AgentMemory or git failed, 2 usage error.
 #
 # The server is AGENTMEMORY_URL (default http://localhost:3111). The secret is read in the same order as
@@ -31,6 +35,7 @@ require "socket"
 require "time"
 
 class LoopError < StandardError; end
+class RunElsewhere < LoopError; end
 
 class AgentMemory
   UNREACHABLE = [Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::EHOSTUNREACH, Errno::ETIMEDOUT,
@@ -115,6 +120,7 @@ class AgentMemory
 end
 
 # The run's files. state.json is written by start, next, finish and stop --release; the stop file by stop.
+# state is read afresh on every call, because a waiting next must see a start in another session.
 class Run
   attr_reader :root
 
@@ -127,7 +133,7 @@ class Run
   end
 
   def state
-    @state ||= File.exist?(state_path) ? JSON.parse(File.read(state_path)) : nil
+    File.exist?(state_path) ? JSON.parse(File.read(state_path)) : nil
   end
 
   def state!
@@ -138,7 +144,6 @@ class Run
     FileUtils.mkdir_p(@dir)
     File.write("#{state_path}.tmp", JSON.pretty_generate(state))
     File.rename("#{state_path}.tmp", state_path)
-    @state = state
   end
 
   def stop_requested?
@@ -175,15 +180,16 @@ class WatchLoop
 
   def start(projects:, force:)
     previous = @run.state
-    if previous && !previous["stopped_at"] && !force
-      raise LoopError, "a run is already recorded (#{previous['agent_id']}, started #{previous['started_at']}" \
-                       "#{previous['current'] ? ", working on #{previous['current']['id']}" : ''}); use --force to replace it"
-    end
+    refuse_to_replace(previous) if previous && !replaceable?(previous) && !force
     worker = required_worker_brief
-    return_claim(previous.dig("current", "id"), previous["agent_id"]) if previous
+    if previous
+      puts "replaced run #{previous['agent_id']}" unless previous["stopped_at"]
+      return_claim(previous.dig("current", "id"), previous["agent_id"])
+    end
 
     state = {
-      "agent_id" => "agentmemory-watch-#{Socket.gethostname.split('.').first}-#{SecureRandom.hex(3)}",
+      "agent_id" => "agentmemoryloop-#{Socket.gethostname.split('.').first}-#{SecureRandom.hex(3)}",
+      "session" => this_session,
       "projects" => ([@run.root, File.basename(@run.root)] + projects).uniq,
       "started_at" => now, "stopped_at" => nil, "current" => nil, "finished" => []
     }
@@ -197,11 +203,12 @@ class WatchLoop
     0
   end
 
-  def next_action(wait:, interval:)
-    state = @run.state!
+  def next_action(run:, wait:, interval:)
     deadline = Time.now + wait
     unreachable = nil
     loop do
+      state = @run.state!
+      return replaced(state, run) if state["agent_id"] != run
       return stopped(state) if @run.stop_requested?
 
       begin
@@ -233,12 +240,14 @@ class WatchLoop
     0
   end
 
+  # --release means the caller has stopped the agentmemoryloop agent, so the run is over at once.
   def stop(release:)
     state = @run.state!
     @run.request_stop
     if release
       return_claim(state.dig("current", "id"), state["agent_id"])
       state["current"] = nil
+      state["stopped_at"] ||= now
       @run.save(state)
     end
     status
@@ -247,6 +256,9 @@ class WatchLoop
   def status
     state = @run.state!
     puts "run #{state['agent_id']} started #{state['started_at']}#{state['stopped_at'] ? ", stopped #{state['stopped_at']}" : ''}"
+    if (session = state["session"])
+      puts "session #{session['id']} pid #{session['pid']}#{session_open?(state) ? '' : ', closed'}"
+    end
     puts "stop requested" if @run.stop_requested? && !state["stopped_at"]
     current = state["current"]
     puts current ? "working on #{current['id']} #{current['title']} since #{current['claimed_at']}" : "idle"
@@ -268,7 +280,8 @@ class WatchLoop
     end
 
     puts "#{action['id']} queued for #{@run.root}"
-    live = @run.state && !@run.state["stopped_at"] && !@run.stop_requested?
+    state = @run.state
+    live = state && !state["stopped_at"] && !@run.stop_requested? && session_open?(state)
     puts live ? "the running watcher claims it at its next poll" : "no watcher is running in this repository"
     0
   end
@@ -307,6 +320,43 @@ class WatchLoop
     3
   end
 
+  # Leaves the state alone: it belongs to the run that replaced this one.
+  def replaced(state, run)
+    puts "run #{run} was replaced by #{state['agent_id']}; this watcher ends"
+    3
+  end
+
+  def this_session
+    pid = Integer(ENV["CLAUDE_PID"].to_s, exception: false)
+    pid && { "id" => ENV["CLAUDE_CODE_SESSION_ID"], "pid" => pid }
+  end
+
+  def replaceable?(state)
+    return true if state["stopped_at"]
+
+    pid = state.dig("session", "pid")
+    pid && (pid == this_session&.dig("pid") || !session_open?(state))
+  end
+
+  # A run without a recorded session counts as open, because nothing shows that its watcher ended.
+  def session_open?(state)
+    pid = state.dig("session", "pid") or return true
+    Process.kill(0, pid)
+    true
+  rescue Errno::ESRCH
+    false
+  rescue Errno::EPERM
+    true
+  end
+
+  def refuse_to_replace(state)
+    session = state["session"]
+    owner = session ? "Claude Code session #{session['id']} (pid #{session['pid']}), which is still open" : "a session that this script cannot check"
+    working = state["current"] ? ", working on #{state['current']['id']}" : ""
+    raise RunElsewhere, "run #{state['agent_id']} started #{state['started_at']} in #{owner}#{working}; " \
+                        "use --force only if no agentmemoryloop agent runs there"
+  end
+
   # Hands an agent's claim back to the queue, unless the action is no longer assigned to it (finished, or taken over).
   def return_claim(id, agent_id)
     return unless id
@@ -340,7 +390,8 @@ options = { projects: [], force: false, wait: 540, interval: 15, release: false,
 parser = OptionParser.new do |o|
   o.banner = "Usage: ruby #{File.basename($PROGRAM_NAME)} start|next|finish|stop|status|push|requeue [options]"
   o.on("--project NAME", "also watch this AgentMemory project (start; repeatable)") { |v| options[:projects] << v }
-  o.on("--force", "replace a run that is still recorded (start)") { options[:force] = true }
+  o.on("--force", "replace the run of another session, even an open one (start)") { options[:force] = true }
+  o.on("--run ID", "the run that the calling agent does, as start printed it (next)") { |v| options[:run] = v }
   o.on("--wait SECONDS", Integer, "give up after this long with nothing to claim (next)") { |v| options[:wait] = v }
   o.on("--interval SECONDS", Integer, "seconds between polls (next)") { |v| options[:interval] = v }
   o.on("--status STATUS", %w[done blocked], "done or blocked (finish)") { |v| options[:status] = v }
@@ -356,7 +407,8 @@ begin
   parser.parse!(ARGV)
   id = ARGV.shift if %w[finish requeue].include?(command)
   usable = case command
-           when "start", "next", "stop", "status" then true
+           when "start", "stop", "status" then true
+           when "next" then options[:run]
            when "finish" then id && options[:status] && options[:result]
            when "push" then options[:title]
            when "requeue" then id && options[:agent]
@@ -371,13 +423,16 @@ begin
   app = WatchLoop.new
   exit case command
        when "start" then app.start(projects: options[:projects], force: options[:force])
-       when "next" then app.next_action(wait: options[:wait], interval: options[:interval])
+       when "next" then app.next_action(run: options[:run], wait: options[:wait], interval: options[:interval])
        when "finish" then app.finish(id, status: options[:status], result: options[:result])
        when "stop" then app.stop(release: options[:release])
        when "push" then app.push(title: options[:title], description: options[:description], priority: options[:priority], tags: options[:tags], agent: options[:agent])
        when "requeue" then app.requeue(id, agent: options[:agent])
        else app.status
        end
+rescue RunElsewhere => e
+  warn "agentmemory_loop: #{e.message}"
+  exit 5
 rescue LoopError => e
   warn "agentmemory_loop: #{e.message}"
   exit 1

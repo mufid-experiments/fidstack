@@ -118,4 +118,4 @@ Tell the user:
 - The pinned versions and the regions.
 - The decisions that the user is most likely to change.
 - What a person must do before the production milestone: create the Spaces bucket, and log in to each CLI that the plan uses and that failed in step 1.
-- The next steps. An agent builds the app from the issue, for example through `/agentmemoryloop-push`. Then `/heroku-create` deploys the app.
+- The next steps. An agent builds the app from the issue, for example through `/fidstack:agentmemoryloop-push`. Then `/fidstack:heroku-create` deploys the app.
