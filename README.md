@@ -37,11 +37,18 @@ npx skills add mufid-experiments/fidstack --skill '*' -g
 npx skills update -g --discover
 ```
 
-The agentmemoryloop skills work only in Claude Code with the plugin, because they start the plugin's `agentmemoryloop` agent.
+The agentmemoryloop skill works only in Claude Code with the plugin, because it starts the plugin's `agentmemoryloop` agent.
 
 ## AgentMemory loop
 
-`/fidstack:agentmemoryloop-start` starts the `agentmemoryloop` agent in the background, and the agent works off the repository's AgentMemory actions. A repository runs one agent at most. The start command starts nothing while the agent runs in this session or in another open Claude Code session. It replaces the run of a session that has closed.
+`/fidstack:agentmemoryloop` takes a subcommand as its first argument:
+
+- `push <task>` queues a task as an AgentMemory action of the repository.
+- `start` starts the `agentmemoryloop` agent in the background, and the agent works off the repository's AgentMemory actions.
+- `stop` stops the agent after the current action, and `stop now` stops it at once.
+- `status`, or no subcommand, reports the loop.
+
+A repository runs one agent at most. The start subcommand starts nothing while the agent runs in this session or in another open Claude Code session. It replaces the run of a session that has closed.
 
 ## Test
 
