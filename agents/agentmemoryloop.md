@@ -1,6 +1,6 @@
 ---
 name: agentmemoryloop
-description: Does the AgentMemory loop of one repository. It claims the repository's pending AgentMemory actions one at a time, starts an action agent for each, and records what each one reports. Start it only from the agentmemoryloop-start skill, which makes sure that no other agentmemoryloop agent runs, and which gives it REPO, RUN, SCRIPT, and WORKER.
+description: Does the AgentMemory loop of one repository. It claims the repository's pending AgentMemory actions one at a time, starts an action agent for each, and records what each one reports. Start it only from the start subcommand of the agentmemoryloop skill, which makes sure that no other agentmemoryloop agent runs, and which gives it REPO, RUN, SCRIPT, and WORKER.
 model: sonnet
 background: true
 disallowedTools: Edit, Write, NotebookEdit

@@ -1,12 +1,4 @@
----
-name: agentmemoryloop-stop
-description: Stop the agentmemoryloop agent that /fidstack:agentmemoryloop-start began in the current repository, and report what it finished. Use for /fidstack:agentmemoryloop-stop, and whenever the user wants the AgentMemory loop, the watcher, or background action processing to stop.
-compatibility: Needs the fidstack Claude Code plugin (its agentmemoryloop skill and agent).
----
-
 # Stop the AgentMemory loop
-
-Read [../agentmemoryloop/SKILL.md](../agentmemoryloop/SKILL.md) first. It defines SCRIPT and names the loop's agents and branches.
 
 ## Stop after the current action
 
@@ -19,7 +11,7 @@ This is the default.
 
 ## Stop now
 
-Do this only when the user asks to stop at once, for example with `/fidstack:agentmemoryloop-stop now`.
+Do this only when the user asks to stop at once, for example with `/fidstack:agentmemoryloop stop now`.
 
 1. Find the `fidstack:agentmemoryloop` agent, and every agent whose name starts with `agentmemory act_`, with `ListAgents`. Stop each one with `TaskStop`, and confirm that it stopped.
 2. Run `ruby SCRIPT stop --release`. It returns the interrupted action to the queue, and ends the run.

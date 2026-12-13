@@ -1,11 +1,6 @@
----
-name: agentmemoryloop-push
-description: Queue a task as an AgentMemory action for the current repository.
----
-
 # Push an action
 
-Read [../agentmemoryloop/SKILL.md](../agentmemoryloop/SKILL.md) first. It defines SCRIPT, the priorities, and the tags that the loop skips.
+The request is everything after `push`, together with this conversation. Words such as `new task:` only phrase it.
 
 1. Write one action for each independent task in the request. An agent that cannot see this conversation does the action, so the description must contain everything it needs:
    - the goal, and how to tell that it is done
@@ -25,7 +20,7 @@ Read [../agentmemoryloop/SKILL.md](../agentmemoryloop/SKILL.md) first. It define
 
    - Add `--priority N` when the user gives an urgency.
    - Add `--tag TAG` for each tag. Add `--tag needs-decision` to park the action.
-4. Report each action's id and title, and the script's last line. That line says whether a running watcher will claim the action. If none runs, mention `/fidstack:agentmemoryloop-start`.
+4. Report each action's id and title, and the script's last line. That line says whether a running watcher will claim the action. If none runs, mention `/fidstack:agentmemoryloop start`.
 
 ## Start a Conductor workspace
 
@@ -39,10 +34,10 @@ The workspace's first session does the action, records the outcome in AgentMemor
 2. Run the push command of step 3 above with `--agent conductor-workspace-WORKSPACE_ID` added. The script assigns the action to that agent, so no watcher claims it. Its first line starts with the action id, and its `worker` line gives WORKER.
 3. Call `CreateWorkspace` with these values:
    - workspaceId: WORKSPACE_ID
-   - firstSession: sessionId SESSION_ID, messageId MESSAGE_ID, agent `claude`, and the text of [references/workspace.md](references/workspace.md) as message. Replace WORKER, SCRIPT, ID, TITLE, PRIORITY, and DESCRIPTION in that text, and leave the `<...>` values for the workspace's agent. PRIORITY is 5 unless you passed `--priority`.
+   - firstSession: sessionId SESSION_ID, messageId MESSAGE_ID, agent `claude`, and the text of [workspace.md](workspace.md) as message. Replace WORKER, SCRIPT, ID, TITLE, PRIORITY, and DESCRIPTION in that text, and leave the `<...>` values for the workspace's agent. PRIORITY is 5 unless you passed `--priority`.
 4. After the last `CreateWorkspace` call, call `GetWorkspaces` with every WORKSPACE_ID. Return an action to the queue when its `CreateWorkspace` call failed, or when its workspace is `failed` or listed in `missingIds`:
 
    ```sh
    ruby SCRIPT requeue ID --agent conductor-workspace-WORKSPACE_ID
    ```
-5. Report each action's id, title, and the workspace's `deepLink`. For a requeued action, report the failure instead of a link, say that the action waits in the queue, and mention `/fidstack:agentmemoryloop-start`.
+5. Report each action's id, title, and the workspace's `deepLink`. For a requeued action, report the failure instead of a link, say that the action waits in the queue, and mention `/fidstack:agentmemoryloop start`.
