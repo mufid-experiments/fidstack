@@ -1,0 +1,14 @@
+{
+  "name": "fidstack",
+  "owner": {
+    "name": "mufid-experiments"
+  },
+  "description": "Agent skills for Heroku deploys, an AgentMemory task loop, commit-and-merge, drawings, and web app plans.",
+  "plugins": [
+    {
+      "name": "fidstack",
+      "source": "./",
+      "description": "Agent skills for Heroku deploys, an AgentMemory task loop, commit-and-merge, drawings, and web app plans."
+    }
+  ]
+}

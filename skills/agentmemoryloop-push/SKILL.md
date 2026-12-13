@@ -25,7 +25,7 @@ Read [../agentmemoryloop/SKILL.md](../agentmemoryloop/SKILL.md) first. It define
 
    - Add `--priority N` when the user gives an urgency.
    - Add `--tag TAG` for each tag. Add `--tag needs-decision` to park the action.
-4. Report each action's id and title, and the script's last line. That line says whether a running watcher will claim the action. If none runs, mention `/agentmemoryloop-start`.
+4. Report each action's id and title, and the script's last line. That line says whether a running watcher will claim the action. If none runs, mention `/fidstack:agentmemoryloop-start`.
 
 ## Start a Conductor workspace
 
@@ -45,4 +45,4 @@ The workspace's first session does the action, records the outcome in AgentMemor
    ```sh
    ruby SCRIPT requeue ID --agent conductor-workspace-WORKSPACE_ID
    ```
-5. Report each action's id, title, and the workspace's `deepLink`. For a requeued action, report the failure instead of a link, say that the action waits in the queue, and mention `/agentmemoryloop-start`.
+5. Report each action's id, title, and the workspace's `deepLink`. For a requeued action, report the failure instead of a link, say that the action waits in the queue, and mention `/fidstack:agentmemoryloop-start`.

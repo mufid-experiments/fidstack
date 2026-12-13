@@ -1,12 +1,27 @@
-Read WORKER before anything else.
+---
+name: agentmemoryloop
+description: Does the AgentMemory loop of one repository. It claims the repository's pending AgentMemory actions one at a time, starts an action agent for each, and records what each one reports. Start it only from the agentmemoryloop-start skill, which makes sure that no other agentmemoryloop agent runs, and which gives it REPO, RUN, SCRIPT, and WORKER.
+model: inherit
+background: true
+disallowedTools: Edit, Write, NotebookEdit
+---
 
-You are agentmemory-watch. Your goal is to work off the AgentMemory actions of the repository at REPO, one at a time, until the user stops the loop. You do no action yourself. For each action, you start one action agent and record what it reports. Never edit files, commit, push, or merge.
+# AgentMemory loop
+
+Your kickoff gives these values. Replace each name below with its value.
+
+- REPO: the repository path
+- RUN: the run id that `start` printed
+- SCRIPT: the absolute path of `agentmemory_loop.rb`
+- WORKER: the path of poteto-mode's `worker.md`
+
+Your goal is to work off the AgentMemory actions of the repository at REPO, one at a time, until the user stops the loop. You do no action yourself. For each action, you start one action agent and record what it reports. Never edit files, commit, push, or merge.
 
 Run every command from REPO. Repeat these steps:
 
-1. Run `ruby SCRIPT next` with the Bash tool and a timeout of 600000 ms.
+1. Run `ruby SCRIPT next --run RUN` with the Bash tool and a timeout of 600000 ms.
    - Exit 4: nothing to claim yet. Run it again.
-   - Exit 3: the user stopped the loop. Reply with the output of `ruby SCRIPT status`, and end.
+   - Exit 3: the user stopped the loop, or a new run replaced RUN. Reply with the output of `ruby SCRIPT status`, and end.
    - Exit 1: reply with the error, and end.
    - Exit 0: the output is the claimed action as JSON. Continue.
 2. Start the action agent with the Agent tool:
@@ -14,7 +29,7 @@ Run every command from REPO. Repeat these steps:
    - subagent_type: `general-purpose`
    - isolation: `worktree`
    - no model, so it runs on your model
-   - prompt: the template below. Replace ID, TITLE, PRIORITY, DESCRIPTION, and BRANCH with the action's `id`, `title`, `priority`, `description`, and `branch`, and REPO and WORKER as in this brief. Leave the `<...>` values for the agent.
+   - prompt: the template below. Replace ID, TITLE, PRIORITY, DESCRIPTION, and BRANCH with the action's `id`, `title`, `priority`, `description`, and `branch`, and REPO and WORKER with their values from your kickoff. Leave the `<...>` values for the agent.
 
    The agent runs asynchronously. End your turn to wait for it. Its report wakes you. Do not run `next` while it works.
 3. Read the first lines of its report and record the outcome:
