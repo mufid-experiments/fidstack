@@ -23,9 +23,9 @@ Explain an idea with one or more pictures. A subagent draws each picture as an S
    STYLE is the absolute path of the style's file. Tell the user the style in one line. When the user did not name it, say why you picked it, such as "Drawing in mono, because this is a diagram."
 5. Start the drawing agent with the Agent tool, and wait for its report:
    - description: `draw` and a few words about the subject
-   - subagent_type: `general-purpose`
-   - model: `sonnet`
-   - effort: `xhigh`
+   - subagent_type: if the Agent tool lists a type named `draw`, or one that ends in `:draw`, such as the plugin's `fidstack:draw` or the user's own `~/.claude/agents/draw.md`, use it. Otherwise, use `general-purpose`.
+   - With a `draw` type, leave out model and effort, so that the agent's definition decides them.
+   - With `general-purpose`, set model `sonnet` and effort `xhigh`.
    - prompt: the text of [references/drawer.md](references/drawer.md), with DIR, SUBJECT, and STYLE replaced
 
    If your agent cannot start a subagent, follow [references/drawer.md](references/drawer.md) yourself, with the same DIR, SUBJECT, and STYLE.
