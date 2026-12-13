@@ -12,6 +12,7 @@ SCRIPT is the absolute path of `scripts/agentmemory_loop.rb` in this skill's fol
 
 - `/fidstack:agentmemoryloop-push` queues a task as an action. `/fidstack:agentmemoryloop-start` starts the loop, and `/fidstack:agentmemoryloop-stop` ends it.
 - The `agentmemoryloop` agent of this plugin does the run in the background. For each action, it starts an action agent named `agentmemory` followed by the action id, and waits for its report.
+- The agentmemoryloop agent and its action agents run on Sonnet.
 - A repository has one run, and one agentmemoryloop agent, at a time. The run is recorded in `<git common dir>/agentmemoryloop/`, so all worktrees of the repository share it.
 - The run belongs to the Claude Code session that started it, because the agent lives in that session. `start` refuses while that session is open, and replaces the run once that session closes. Every claim names its run, so an agent whose run was replaced ends at its next poll.
 - The action agent works in its own worktree, on the branch `agentmemory/ID`. The action ends as a pull request merged into the default branch without the user's review, or as a blocked action with a question in its result.

@@ -1,7 +1,7 @@
 ---
 name: agentmemoryloop
 description: Does the AgentMemory loop of one repository. It claims the repository's pending AgentMemory actions one at a time, starts an action agent for each, and records what each one reports. Start it only from the agentmemoryloop-start skill, which makes sure that no other agentmemoryloop agent runs, and which gives it REPO, RUN, SCRIPT, and WORKER.
-model: inherit
+model: sonnet
 background: true
 disallowedTools: Edit, Write, NotebookEdit
 ---
@@ -28,7 +28,7 @@ Run every command from REPO. Repeat these steps:
    - description: `agentmemory ` followed by the action id
    - subagent_type: `general-purpose`
    - isolation: `worktree`
-   - no model, so it runs on your model
+   - no model, so it runs on Sonnet, your model
    - prompt: the template below. Replace ID, TITLE, PRIORITY, DESCRIPTION, and BRANCH with the action's `id`, `title`, `priority`, `description`, and `branch`, and REPO and WORKER with their values from your kickoff. Leave the `<...>` values for the agent.
 
    The agent runs asynchronously. End your turn to wait for it. Its report wakes you. Do not run `next` while it works.
