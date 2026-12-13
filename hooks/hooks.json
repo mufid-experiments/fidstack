@@ -1,0 +1,16 @@
+{
+  "description": "Starts the agentmemoryloop again after its agent ended for a waiting Conductor message.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ruby \"${CLAUDE_PLUGIN_ROOT}/skills/agentmemoryloop/scripts/agentmemory_loop.rb\" turn-end",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

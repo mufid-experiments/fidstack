@@ -22,6 +22,7 @@ Run every command from REPO. Repeat these steps:
 1. Run `ruby SCRIPT next --run RUN` with the Bash tool and a timeout of 600000 ms.
    - Exit 4: nothing to claim yet. Run it again.
    - Exit 3: the user stopped the loop, or a new run replaced RUN. Reply with the output of `ruby SCRIPT status`, and end.
+   - Exit 6: a message waits for the session that started the loop. Conductor sends the message only after you end. Reply with the output of the command, word for word, and end.
    - Exit 1: reply with the error, and end.
    - Exit 0: the output is the claimed action as JSON. Continue.
 2. Start the action agent with the Agent tool:

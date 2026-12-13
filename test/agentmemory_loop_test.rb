@@ -8,13 +8,16 @@ require "fileutils"
 require "json"
 require "open3"
 require "rbconfig"
+require "securerandom"
 require "socket"
 require "tmpdir"
 require "uri"
 
 LOOP = File.expand_path("../skills/agentmemoryloop/scripts/agentmemory_loop.rb", __dir__)
-# Keeps the developer's own AgentMemory, Claude settings, and Claude Code session out of the script under test.
-ISOLATED_ENV = { "AGENTMEMORY_SECRET" => nil, "CLAUDE_CONFIG_DIR" => nil, "CLAUDE_PID" => nil, "CLAUDE_CODE_SESSION_ID" => nil }.freeze
+# Keeps the developer's own AgentMemory, Claude settings, Claude Code session, and Conductor database out of the
+# script under test.
+ISOLATED_ENV = { "AGENTMEMORY_SECRET" => nil, "CLAUDE_CONFIG_DIR" => nil, "CLAUDE_PID" => nil, "CLAUDE_CODE_SESSION_ID" => nil,
+                 "CONDUCTOR_SESSION_ID" => nil, "CONDUCTOR_DB_PATH" => nil }.freeze
 
 # Plain-HTTP stand-in for the AgentMemory REST API, with the frontier, lease and update rules of 0.9.35.
 class FakeAgentMemory
@@ -143,6 +146,7 @@ class AgentMemoryLoopTest < Minitest::Test
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "first")
     @root = File.realpath(@repo)
     @api = FakeAgentMemory.new
+    @conductor_id = SecureRandom.uuid
     install_pstack("0.9.9", "0.10.1")
   end
 
@@ -576,7 +580,218 @@ class AgentMemoryLoopTest < Minitest::Test
     assert_match(/no run in this repository/, run_loop("status")[1])
   end
 
+  def test_next_yields_to_a_message_that_waits_for_the_runs_conductor_session
+    seed_queue
+    start_run(env: in_conductor)
+    queue_message
+    out, _err, status = claim("--wait", "0")
+
+    assert_equal 6, status.exitstatus
+    assert_match(/\AA message waits for this Conductor session, so run #{@run_id} yields to it.*Do not start an agent now\..*resumes run #{@run_id}\.$/m, out)
+    assert_empty @api.calls("/agentmemory/leases/acquire")
+    assert_match(/^yielded at \S+ to a message for its session; `start` resumes it$/, run_loop("status").first)
+  end
+
+  def test_next_claims_when_no_message_waits_for_the_runs_conductor_session
+    seed_queue
+    start_run(env: in_conductor)
+    queue_message(session_id: SecureRandom.uuid)
+    queue_message(status: "ingested")
+    out, err, status = claim("--wait", "0")
+
+    assert_equal 0, status.exitstatus
+    assert_equal "by-name", JSON.parse(out)["id"]
+    assert_empty err
+  end
+
+  def test_next_claims_with_one_warning_when_conductors_inbox_cannot_be_read
+    changed = File.join(@tmp, "changed.db")
+    sqlite(changed, "CREATE TABLE messages (id INTEGER)")
+    start_run(env: in_conductor(db: changed))
+    waiting = Thread.new { claim("--wait", "10", "--interval", "1") }
+    sleep 2.5
+    @api.add("late", project: @root)
+    out, err, status = waiting.value
+
+    assert_equal 0, status.exitstatus
+    assert_equal "late", JSON.parse(out)["id"]
+    assert_equal 1, err.scan("cannot read Conductor's inbox").size, "warns once, not on every poll"
+  end
+
+  def test_next_claims_when_conductors_database_is_missing
+    seed_queue
+    start_run(env: in_conductor(db: File.join(@tmp, "missing.db")))
+    out, err, status = claim("--wait", "0")
+
+    assert_equal 0, status.exitstatus
+    assert_equal "by-name", JSON.parse(out)["id"]
+    assert_match(/cannot read Conductor's inbox.*unable to open database/, err)
+  end
+
+  def test_a_conductor_session_id_that_is_not_a_uuid_never_reaches_sql
+    seed_queue
+    start_run(env: in_conductor.merge("CONDUCTOR_SESSION_ID" => "x' OR '1'='1"))
+    queue_message
+    _out, err, status = claim("--wait", "0")
+
+    assert_equal 0, status.exitstatus
+    assert_empty err
+  end
+
+  def test_start_in_the_same_session_resumes_a_yielded_run
+    seed_queue
+    start_run(env: in_conductor)
+    first = @run_id
+    claim("--wait", "0")
+    run_loop("finish", "by-name", "--status", "done", "--result", "Merged #1")
+    queue_message
+    claim("--wait", "0")
+    deliver_messages
+    out, _err, status = start_run("--project", "agilecampus", env: in_conductor)
+    claimed, = claim("--wait", "0")
+    report = run_loop("status").first
+
+    assert_equal 0, status.exitstatus
+    assert_match(/\Aresumed run #{first}\nrun #{first} watches .*, agilecampus\nworker /, out)
+    assert_equal "by-path", JSON.parse(claimed)["id"]
+    assert_match(/^finished 1\n  done by-name /, report)
+    refute_match(/yielded/, report)
+  end
+
+  def test_start_in_another_open_session_refuses_a_yielded_run
+    yield_run
+    _out, err, status = start_run(env: in_conductor(Process.ppid))
+
+    assert_equal 5, status.exitstatus
+    assert_match(/which is still open/, err)
+  end
+
+  def test_start_replaces_the_yielded_run_of_a_closed_session
+    yield_run(closed_pid)
+    deliver_messages
+    first = @run_id
+    out, _err, status = start_run(env: in_conductor)
+
+    assert_equal 0, status.exitstatus
+    assert_match(/\Areplaced run #{first}\n/, out)
+    refute_equal first, @run_id
+  end
+
+  def test_stop_ends_a_yielded_run_at_once
+    yield_run
+    out, _err, status = run_loop("stop")
+
+    assert_equal 0, status.exitstatus
+    assert_match(/\Arun \S+ started \S+, stopped \S+$/, out)
+    refute_match(/yielded|stop requested/, out)
+    assert_equal 0, start_run(env: session(Process.ppid)).last.exitstatus, "another session starts without --force"
+  end
+
+  def test_start_yields_at_once_while_a_message_waits_and_the_hook_restarts_it_after_delivery
+    yield_run
+    out, _err, status = start_run(env: in_conductor)
+    waiting = turn_end
+    deliver_messages
+
+    assert_equal 6, status.exitstatus
+    assert_match(/\Aresumed run (\S+)\n.*^A message waits for this Conductor session, so run \1 yields to it/m, out)
+    assert_match(/^yielded at /, run_loop("status").first)
+    assert_no_decision waiting, "the message still waits"
+    assert_equal "block", JSON.parse(turn_end.first)["decision"]
+  end
+
+  def test_turn_end_asks_to_start_the_loop_again_once_the_message_was_delivered
+    yield_run
+    deliver_messages
+    out, err, status = turn_end(env: in_conductor.merge("AGENTMEMORY_URL" => "http://127.0.0.1:#{closed_port}"))
+    decision = JSON.parse(out)
+
+    assert_equal [0, ""], [status.exitstatus, err]
+    assert_equal "block", decision["decision"]
+    assert_match(/\AThe agentmemoryloop of #{Regexp.escape(@root)} ended its agent at \S+, so that a waiting message/, decision["reason"])
+    assert_match(/invoke the Skill tool with `fidstack:agentmemoryloop` and the argument `start`.*`stop` subcommand instead/, decision["reason"])
+  end
+
+  def test_turn_end_counts_an_unreadable_inbox_as_delivered_and_stays_quiet
+    yield_run
+    File.delete(inbox)
+    out, err, status = turn_end
+
+    assert_equal [0, ""], [status.exitstatus, err]
+    assert_equal "block", JSON.parse(out)["decision"]
+  end
+
+  def test_turn_end_lets_the_turn_end_while_the_message_waits_or_the_hook_already_decided
+    yield_run
+    assert_no_decision turn_end, "the message still waits"
+    deliver_messages
+    assert_no_decision turn_end(stop_hook_active: true), "this turn already goes on because of the hook"
+    assert_no_decision turn_end(env: in_conductor(Process.ppid)), "the run belongs to another session"
+  end
+
+  def test_turn_end_lets_the_turn_end_for_a_running_or_a_stopped_run
+    start_run(env: in_conductor)
+    assert_no_decision turn_end, "the run is running"
+    queue_message
+    claim("--wait", "0")
+    deliver_messages
+    run_loop("stop")
+    assert_no_decision turn_end, "the run is stopped"
+  end
+
+  def test_turn_end_lets_the_turn_end_where_it_finds_no_run
+    plain = File.join(@tmp, "plain")
+    FileUtils.mkdir_p(plain)
+    assert_no_decision turn_end, "no run in the repository"
+    assert_no_decision turn_end(cwd: plain), "outside a git repository"
+    assert_no_decision turn_end(input: "not json"), "input that is not JSON"
+  end
+
   private
+
+  def assert_no_decision(result, why)
+    out, err, status = result
+    assert_equal [0, "", ""], [status.exitstatus, out, err], why
+  end
+
+  # A Conductor session that the script sees: a Claude Code session, its Conductor id, and Conductor's database.
+  def in_conductor(pid = Process.pid, db: inbox)
+    session(pid).merge("CONDUCTOR_SESSION_ID" => @conductor_id, "CONDUCTOR_DB_PATH" => db)
+  end
+
+  # Conductor keeps a message here until the session's turn ends.
+  def inbox
+    @inbox ||= File.join(@tmp, "conductor.db").tap do |db|
+      sqlite(db, "CREATE TABLE session_messages_inbox (id INTEGER PRIMARY KEY, session_id TEXT, delivery_mode TEXT, delivery_status TEXT)")
+    end
+  end
+
+  def queue_message(session_id: @conductor_id, status: "pending")
+    sqlite(inbox, "INSERT INTO session_messages_inbox (session_id, delivery_mode, delivery_status) VALUES ('#{session_id}', 'queue', '#{status}')")
+  end
+
+  def deliver_messages
+    sqlite(inbox, "UPDATE session_messages_inbox SET delivery_status = 'ingested'")
+  end
+
+  def sqlite(db, sql)
+    _out, err, status = Open3.capture3("sqlite3", db, sql)
+    raise "sqlite3 #{sql}: #{err}" unless status.success?
+  end
+
+  # The agentmemoryloop agent of this Conductor session ends for a waiting message.
+  def yield_run(pid = Process.pid)
+    start_run(env: in_conductor(pid))
+    queue_message
+    claim("--wait", "0")
+  end
+
+  # Runs the Stop hook outside the repository, to show that it finds the run from the folder in its input.
+  def turn_end(stop_hook_active: false, cwd: @root, env: in_conductor, input: nil)
+    input ||= JSON.generate("session_id" => "session-#{Process.pid}", "cwd" => cwd, "hook_event_name" => "Stop",
+                            "stop_hook_active" => stop_hook_active)
+    run_loop("turn-end", env: env, chdir: @tmp, stdin_data: input)
+  end
 
   def install_pstack(*versions)
     versions.each do |version|
@@ -615,9 +830,9 @@ class AgentMemoryLoopTest < Minitest::Test
     Process.spawn(RbConfig.ruby, "-e", "0").tap { Process.wait(it) }
   end
 
-  def run_loop(*args, env: {}, chdir: @repo)
+  def run_loop(*args, env: {}, chdir: @repo, stdin_data: "")
     base = ISOLATED_ENV.merge("HOME" => @home, "AGENTMEMORY_URL" => @api.url)
-    Open3.capture3(base.merge(env), RbConfig.ruby, LOOP, *args, chdir: chdir)
+    Open3.capture3(base.merge(env), RbConfig.ruby, LOOP, *args, chdir: chdir, stdin_data: stdin_data)
   end
 
   def git(*args)
