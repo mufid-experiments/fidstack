@@ -15,31 +15,9 @@ Save every file in DIR. Do not change the files that were in DIR before you star
 
 ## 2. Write the SVG
 
-Write `DIR/NAME.svg`, with NAME a short name in kebab case. Start from this template. When you change the canvas size, change `width`, `height`, and `viewBox` together.
+Read STYLE before you write any SVG. It gives the colors, the strokes, the fonts, the corners, the arrow marker, and a template. Draw every picture in that style.
 
-```svg
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000">
-  <style>
-    text { font-family: Helvetica, Arial, sans-serif; font-size: 24px; fill: #1f2937; }
-    .title { font-size: 36px; font-weight: bold; }
-    .code { font-family: Menlo, monospace; }
-    .box { fill: #eef2ff; stroke: #4f46e5; stroke-width: 3; }
-    .line { fill: none; stroke: #4f46e5; stroke-width: 3; }
-  </style>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5"/>
-    </marker>
-  </defs>
-  <rect width="100%" height="100%" fill="white"/>
-  <text class="title" x="500" y="80" text-anchor="middle">Title</text>
-  <rect class="box" x="100" y="200" width="300" height="100" rx="12"/>
-  <text x="250" y="250" text-anchor="middle" dominant-baseline="central">First step</text>
-  <line class="line" x1="400" y1="250" x2="600" y2="250" marker-end="url(#arrow)"/>
-  <rect class="box" x="600" y="200" width="300" height="100" rx="12"/>
-  <text x="750" y="250" text-anchor="middle" dominant-baseline="central">Second step</text>
-</svg>
-```
+Write `DIR/NAME.svg`, with NAME a short name in kebab case. Start from the template in STYLE. When you change the canvas size, change `width`, `height`, and `viewBox` together.
 
 `rsvg-convert` renders SVG as follows:
 
@@ -49,7 +27,7 @@ Write `DIR/NAME.svg`, with NAME a short name in kebab case. Start from this temp
 - Text does not wrap, and text past the edge is cut off. Break lines with `<tspan x="X" dy="32">`. `<foreignObject>` renders nothing.
 - A line of N characters at font size S is about N × S × 0.5 wide, and N × S × 0.75 in capitals. Make each box wider than that.
 - `text-anchor="middle"` and `dominant-baseline="central"` center a label on its x and y. Put the label at the center of its box.
-- Fonts come from macOS. Helvetica, Arial, Georgia, and Menlo work. An unknown font becomes Helvetica without an error. Japanese and other scripts render through fallback fonts.
+- Fonts come from macOS. Helvetica, Arial, Georgia, Menlo, Chalkboard SE, and Marker Felt work. An unknown font becomes Helvetica without an error. Japanese and other scripts render through fallback fonts.
 - Emoji render as black shapes. Draw an icon from shapes, or write a word.
 
 ## 3. Render and look
@@ -59,6 +37,7 @@ Write `DIR/NAME.svg`, with NAME a short name in kebab case. Start from this temp
    - All text is readable, and sits inside its box and inside the canvas.
    - No text, shape, or arrow overlaps another.
    - Each arrow starts and ends at the right shape.
+   - The fonts and colors are the ones that STYLE names.
    - The picture shows what the subject asks for.
 3. If a check fails, fix the SVG and go back to item 1. Make the text or the canvas bigger, or split the picture, as section 1 says.
 
