@@ -1,4 +1,4 @@
-# Checks what `claude plugin validate` does not: that the three plugins named fidstack can be enabled together.
+# Checks what `claude plugin validate` does not: that the catalog and the plugins agree.
 #
 #   rake test
 
@@ -7,34 +7,22 @@ require "json"
 
 class MarketplacesTest < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
-  MARKETPLACES = %w[personal grad exp].freeze
+  CATALOG = ".claude-plugin/marketplace.json"
 
   def json(path) = JSON.parse(File.read(File.join(ROOT, path)))
 
-  def test_github_and_local_catalogs_describe_the_same_plugin
-    MARKETPLACES.each do |name|
-      github = json("marketplaces/#{name}.json")
-      local = json("plugins/#{name}/.claude-plugin/marketplace.json")
-
-      assert_equal name, github["name"]
-      assert_equal "plugins/#{name}", github["plugins"][0].delete("source")["path"]
-      assert_equal "./", local["plugins"][0].delete("source")
-      assert_equal github, local
-      assert_equal "fidstack", github["plugins"][0]["name"]
-      assert_equal "fidstack", json("plugins/#{name}/.claude-plugin/plugin.json")["name"]
+  def test_the_catalog_describes_every_plugin_as_its_manifest_does
+    manifests = Dir.glob("plugins/*", base: ROOT).to_h do |folder|
+      ["./#{folder}", json("#{folder}/.claude-plugin/plugin.json").slice("name", "description")]
     end
-  end
 
-  def test_no_skill_or_agent_is_in_two_plugins
-    %w[skills/* agents/*].each do |pattern|
-      names = Dir.glob("plugins/*/#{pattern}", base: ROOT).map { |path| File.basename(path) }
-      assert_equal names.uniq, names
-    end
+    assert_equal manifests, json(CATALOG)["plugins"].to_h { |entry| [entry["source"], entry.slice("name", "description")] }
   end
 
   # https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name
-  def test_only_one_plugin_has_hooks
-    assert_equal ["plugins/exp/hooks/hooks.json"], Dir.glob("plugins/*/hooks/hooks.json", base: ROOT),
-                 "Claude Code runs the hooks of only one plugin per name, and drops the others without an error"
+  def test_no_two_plugins_share_a_name
+    names = Dir.glob("plugins/*/.claude-plugin/plugin.json", base: ROOT).map { |path| json(path)["name"] }
+
+    assert_equal names.uniq, names, "Claude Code runs the hooks of only one plugin per name, and drops the others without an error"
   end
 end
