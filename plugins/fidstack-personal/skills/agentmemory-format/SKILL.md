@@ -1,0 +1,60 @@
+---
+name: agentmemory-format
+description: The format of AgentMemory memories and actions, so that a human can read them easily. Use before you call memory_save, memory_action_create, or memory_action_update.
+---
+
+# AgentMemory format
+
+Write each memory and action for a human who finds it in a list and has not seen this conversation. Start with a title, then give a short summary in plain words, and then the details that only an agent needs.
+
+AgentMemory shows the text as it is, so leave out Markdown such as `##`, `**`, and tables. Lists with `-` are fine. Lessons don't use this format.
+
+## Memory
+
+`memory_save` has no title field. AgentMemory takes the title from the start of `content`, so the first line is the title:
+
+```
+The staging database is reset every Monday morning.
+
+Data that you add to staging is gone after the weekend. Put test data that must stay in the seed file.
+
+- The job is reset-staging in .github/workflows/staging.yml. It runs at 06:00 UTC.
+- The seed file is db/seeds/staging.rb.
+- Found on 2026-12-30, when the test accounts were missing.
+```
+
+- Title: one sentence of 30 to 80 characters that states the fact, not only its topic. End it with a period, because AgentMemory's viewer cuts the title there.
+- Summary: one to three sentences that say what is true, and what to do about it.
+- Details: paths, commands, links, and dates, one per line. Leave them out if there are none.
+
+## Action
+
+`memory_action_create` has a title field, so don't repeat the title in `description`.
+
+`title`:
+
+```
+Keep the test accounts when staging is reset
+```
+
+`description`:
+
+```
+Testers lose their accounts every Monday, because the reset empties the whole staging database. Keep the accounts that are marked as test accounts.
+
+Done when:
+- The test accounts still exist after a reset.
+- The tests pass.
+
+Details:
+- The job is reset-staging in .github/workflows/staging.yml.
+- Don't change the production jobs.
+```
+
+- `title`: what to do, as an imperative sentence under 80 characters, without a period.
+- `description`: the summary first, with the reason for the work. Then how to tell that it is done, and the details.
+- `result` of `memory_action_update`: one short paragraph, because the viewer drops line breaks there. Start with the outcome, such as `Merged <URL>. The test accounts now survive a reset.`
+
+## Update a memory
+
+Save the whole new text with `memory_save`, in this format. AgentMemory replaces the old memory only when the two texts are almost the same. If `supersedes` in the reply doesn't list the id of the memory that you replaced, delete that memory with `memory_governance_delete`. Leave memories that you don't need to change in their old format.

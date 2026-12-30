@@ -7,7 +7,7 @@ The request is everything after `push`, together with this conversation. Words s
    - the files, commands, and decisions from this conversation that apply
    - anything it must not change
 
-   Make the title an imperative sentence under 80 characters. Fill gaps from the conversation and the code instead of asking.
+   Make the title an imperative sentence under 80 characters. Start the description with one to three plain sentences that tell a human what to do and why. If you have the `fidstack-personal:agentmemory-format` skill, use its format for actions. Fill gaps from the conversation and the code instead of asking.
 2. Inside Conductor, follow [Start a Conductor workspace](#start-a-conductor-workspace) instead of steps 3 and 4. You are inside Conductor when `CONDUCTOR_IS_LOCAL` is `1` and Conductor's `CreateWorkspace` tool is available, even as a deferred tool. An action tagged `needs-decision` still takes steps 3 and 4, because it waits for the user.
 3. Run the script once per action:
 

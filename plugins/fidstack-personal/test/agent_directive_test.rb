@@ -74,7 +74,7 @@ class AgentDirectiveTest < Minitest::Test
 
   def test_names_only_skills_that_exist
     skills = context("SubagentStart").scan(/`(fidstack-[\w-]+):([\w-]+)` skill/)
-    assert_includes skills, %w[fidstack-grad fid-writing-guide]
+    [%w[fidstack-grad fid-writing-guide], %w[fidstack-personal agentmemory-format]].each { |skill| assert_includes skills, skill }
     skills.each { |plugin, skill| assert_path_exists File.join(ROOT, "..", plugin, "skills", skill, "SKILL.md") }
   end
 
