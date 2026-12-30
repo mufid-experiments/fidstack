@@ -2,7 +2,7 @@
 name: agentmemoryloop
 description: Run the AgentMemory loop of the current repository, which works off its AgentMemory actions as merged pull requests in the background. The first argument picks the subcommand. `push` queues or hands off a task as an action, `start` starts the loop, `stop` stops it, and `status` or no argument reports whether the loop runs and what it did. Use for /fidstack:agentmemoryloop, and whenever the user wants to queue a task for the loop, start or stop the loop or the watcher, or asks whether it runs or what it did. Pass the subcommand as the first argument.
 argument-hint: "[push <task> | start [project ...] | stop [now] | status]"
-compatibility: Needs the fidstack Claude Code plugin (its agentmemoryloop agent and its Stop hook), a running AgentMemory server, git, and Ruby 4 or newer. In Conductor, the loop also needs sqlite3 to read Conductor's database. `start` also needs the pstack plugin (poteto-mode) and the GitHub CLI with push and merge rights.
+compatibility: Needs the fidstack@exp Claude Code plugin (its agentmemoryloop agent and its Stop hook), a running AgentMemory server, git, and Ruby 4 or newer. In Conductor, the loop also needs sqlite3 to read Conductor's database. `start` also needs the pstack plugin (poteto-mode) and the GitHub CLI with push and merge rights.
 ---
 
 # AgentMemory loop

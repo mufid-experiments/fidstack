@@ -1,0 +1,18 @@
+{
+  "name": "grad",
+  "owner": {
+    "name": "mufid-experiments"
+  },
+  "description": "Agent skills that graduated from experiments and run anywhere: drawings.",
+  "plugins": [
+    {
+      "name": "fidstack",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/mufid-experiments/fidstack.git",
+        "path": "plugins/grad"
+      },
+      "description": "Agent skills that graduated from experiments and run anywhere: drawings."
+    }
+  ]
+}
