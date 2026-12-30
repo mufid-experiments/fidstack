@@ -1,6 +1,6 @@
-# Runs skills/heroku-create/scripts/verify.rb against a fake heroku CLI and a local HTTP server.
+# Runs plugins/personal/skills/heroku-create/scripts/verify.rb against a fake heroku CLI and a local HTTP server.
 #
-#   ruby test/verify_test.rb
+#   ruby plugins/personal/test/verify_test.rb
 
 require "minitest/autorun"
 require "fileutils"

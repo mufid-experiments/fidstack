@@ -1,7 +1,7 @@
-# Runs skills/agentmemoryloop/scripts/agentmemory_loop.rb against a fake AgentMemory server
+# Runs plugins/exp/skills/agentmemoryloop/scripts/agentmemory_loop.rb against a fake AgentMemory server
 # and a temporary git repository.
 #
-#   ruby test/agentmemory_loop_test.rb
+#   ruby plugins/exp/test/agentmemory_loop_test.rb
 
 require "minitest/autorun"
 require "fileutils"

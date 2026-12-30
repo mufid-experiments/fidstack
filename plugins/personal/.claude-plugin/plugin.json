@@ -1,6 +1,6 @@
 {
   "name": "fidstack",
-  "description": "Agent skills for Heroku deploys, an AgentMemory task loop, commit-and-merge, drawings, and web app plans.",
+  "description": "Agent skills for the author's own Mac: commit-and-merge, Heroku deploys, and web app plans.",
   "author": {
     "name": "mufid-experiments"
   },

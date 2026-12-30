@@ -1,0 +1,8 @@
+{
+  "name": "fidstack",
+  "description": "Agent skills that graduated from experiments and run anywhere: drawings.",
+  "author": {
+    "name": "mufid-experiments"
+  },
+  "repository": "https://github.com/mufid-experiments/fidstack"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "exp",
+  "owner": {
+    "name": "mufid-experiments"
+  },
+  "description": "Experimental agent skills: an AgentMemory task loop.",
+  "plugins": [
+    {
+      "name": "fidstack",
+      "source": "./",
+      "description": "Experimental agent skills: an AgentMemory task loop."
+    }
+  ]
+}

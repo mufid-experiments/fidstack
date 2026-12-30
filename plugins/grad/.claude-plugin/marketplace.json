@@ -1,0 +1,14 @@
+{
+  "name": "grad",
+  "owner": {
+    "name": "mufid-experiments"
+  },
+  "description": "Agent skills that graduated from experiments and run anywhere: drawings.",
+  "plugins": [
+    {
+      "name": "fidstack",
+      "source": "./",
+      "description": "Agent skills that graduated from experiments and run anywhere: drawings."
+    }
+  ]
+}
