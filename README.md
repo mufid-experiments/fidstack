@@ -4,13 +4,9 @@ This repository is the Claude Code plugin marketplace `fidstack`. It has three p
 
 | Plugin | Contents | Agent |
 | --- | --- | --- |
-| `fidstack-personal` | Skills for the author's own Mac | none |
+| `fidstack-personal` | Skills for the author's own Mac, with [a directive and a daily Ruby check](plugins/fidstack-personal/README.md) | none |
 | `fidstack-grad` | Skills that graduated from experiments, for computers with Ruby 4 or newer and [AgentMemory](https://github.com/rohitg00/agentmemory) | `draw`, which draws the pictures for the `draw` skill |
 | `fidstack-exp` | Experimental skills | `agentmemoryloop`, which runs the [AgentMemory loop](plugins/fidstack-exp/README.md) |
-
-`fidstack-personal` also gives Claude and its subagents the author's directive for every project, so the author needs no `~/.claude/CLAUDE.md`. To change the directive, edit the files in [`plugins/fidstack-personal/directive/`](plugins/fidstack-personal/directive).
-
-Once a day, `fidstack-personal` checks [endoflife.date](https://endoflife.date/ruby) for a stable Ruby that is newer than every Ruby that rvm has installed. If there is one, Claude asks you whether to update.
 
 ## Install the plugins
 
