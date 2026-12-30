@@ -25,6 +25,8 @@ This repository has three Claude Code plugins. Each one is named `fidstack` and 
    ```
 
    To install from inside a Claude Code session, run the same commands with `/plugin` in place of `claude plugin`.
+
+   To install from a clone of this repository, pass the plugin's folder instead of the URL, for example `--marketplace ./plugins/grad`.
 3. Restart Claude Code.
 4. If you installed these skills with `npx skills` before, remove those copies, so that Claude Code loads each skill once:
 
