@@ -10,7 +10,8 @@
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/mufid-experiments/fidstack.git",
-        "path": "plugins/personal"
+        "path": "plugins/personal",
+        "sha": "8e0e63d447c40632ec314748709ddf5fc41501ca"
       },
       "description": "Agent skills for the author's own Mac: commit-and-merge, Heroku deploys, and web app plans."
     }

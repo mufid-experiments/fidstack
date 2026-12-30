@@ -10,7 +10,8 @@
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/mufid-experiments/fidstack.git",
-        "path": "plugins/exp"
+        "path": "plugins/exp",
+        "sha": "8e0e63d447c40632ec314748709ddf5fc41501ca"
       },
       "description": "Experimental agent skills: an AgentMemory task loop."
     }

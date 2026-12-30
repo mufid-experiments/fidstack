@@ -10,7 +10,8 @@
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/mufid-experiments/fidstack.git",
-        "path": "plugins/grad"
+        "path": "plugins/grad",
+        "sha": "8e0e63d447c40632ec314748709ddf5fc41501ca"
       },
       "description": "Agent skills that graduated from experiments, for computers with Ruby 4 or newer and AgentMemory: drawings."
     }

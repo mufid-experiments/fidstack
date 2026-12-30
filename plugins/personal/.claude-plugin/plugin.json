@@ -1,8 +1,0 @@
-{
-  "name": "fidstack",
-  "description": "Agent skills for the author's own Mac: commit-and-merge, Heroku deploys, and web app plans.",
-  "author": {
-    "name": "mufid-experiments"
-  },
-  "repository": "https://github.com/mufid-experiments/fidstack"
-}

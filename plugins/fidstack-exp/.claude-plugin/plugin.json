@@ -1,0 +1,8 @@
+{
+  "name": "fidstack-exp",
+  "description": "Experimental agent skills: an AgentMemory task loop.",
+  "author": {
+    "name": "mufid-experiments"
+  },
+  "repository": "https://github.com/mufid-experiments/fidstack"
+}

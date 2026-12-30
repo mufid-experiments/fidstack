@@ -1,4 +1,4 @@
-# Checks what `claude plugin validate` does not: that the three plugins named fidstack can be enabled together.
+# Checks what `claude plugin validate` does not: that the catalog and the plugins agree, and that old installs keep working.
 #
 #   rake test
 
@@ -7,34 +7,36 @@ require "json"
 
 class MarketplacesTest < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
-  MARKETPLACES = %w[personal grad exp].freeze
+  CATALOG = ".claude-plugin/marketplace.json"
 
   def json(path) = JSON.parse(File.read(File.join(ROOT, path)))
+  def entries = json(CATALOG)["plugins"]
 
-  def test_github_and_local_catalogs_describe_the_same_plugin
-    MARKETPLACES.each do |name|
-      github = json("marketplaces/#{name}.json")
-      local = json("plugins/#{name}/.claude-plugin/marketplace.json")
-
-      assert_equal name, github["name"]
-      assert_equal "plugins/#{name}", github["plugins"][0].delete("source")["path"]
-      assert_equal "./", local["plugins"][0].delete("source")
-      assert_equal github, local
-      assert_equal "fidstack", github["plugins"][0]["name"]
-      assert_equal "fidstack", json("plugins/#{name}/.claude-plugin/plugin.json")["name"]
+  def test_the_catalog_describes_every_plugin_as_its_manifest_does
+    manifests = Dir.glob("plugins/*", base: ROOT).to_h do |folder|
+      ["./#{folder}", json("#{folder}/.claude-plugin/plugin.json").slice("name", "description")]
     end
-  end
+    own_entries = entries.reject { |entry| entry["name"] == "fidstack" }
 
-  def test_no_skill_or_agent_is_in_two_plugins
-    %w[skills/* agents/*].each do |pattern|
-      names = Dir.glob("plugins/*/#{pattern}", base: ROOT).map { |path| File.basename(path) }
-      assert_equal names.uniq, names
-    end
+    assert_equal manifests, own_entries.to_h { |entry| [entry["source"], entry.slice("name", "description")] }
   end
 
   # https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name
-  def test_only_one_plugin_has_hooks
-    assert_equal ["plugins/exp/hooks/hooks.json"], Dir.glob("plugins/*/hooks/hooks.json", base: ROOT),
-                 "Claude Code runs the hooks of only one plugin per name, and drops the others without an error"
+  def test_no_two_plugins_share_a_name
+    names = Dir.glob("plugins/*/.claude-plugin/plugin.json", base: ROOT).map { |path| json(path)["name"] }
+
+    assert_equal names.uniq, names, "Claude Code runs the hooks of only one plugin per name, and drops the others without an error"
+  end
+
+  # Installs from before the rename still read these catalogs from main. Each one stays at the last commit where its
+  # plugin was named fidstack, or an update would rename the commands of a user who did not reinstall.
+  def test_old_installs_keep_the_plugin_that_they_have
+    old_entries = %w[personal grad exp].to_h { |name| [name, json("marketplaces/#{name}.json")["plugins"][0]] }
+    old_entries["fidstack"] = entries.find { |entry| entry["name"] == "fidstack" }
+
+    old_entries.each do |marketplace, entry|
+      assert_equal "fidstack", entry["name"], marketplace
+      assert_match(/\A\h{40}\z/, entry["source"]["sha"], marketplace)
+    end
   end
 end

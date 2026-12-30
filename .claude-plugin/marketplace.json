@@ -1,0 +1,33 @@
+{
+  "name": "fidstack",
+  "owner": {
+    "name": "mufid-experiments"
+  },
+  "description": "Agent skills by mufid-experiments, in three plugins.",
+  "plugins": [
+    {
+      "name": "fidstack-personal",
+      "source": "./plugins/fidstack-personal",
+      "description": "Agent skills for the author's own Mac: commit-and-merge, Heroku deploys, and web app plans."
+    },
+    {
+      "name": "fidstack-grad",
+      "source": "./plugins/fidstack-grad",
+      "description": "Agent skills that graduated from experiments, for computers with Ruby 4 or newer and AgentMemory: drawings."
+    },
+    {
+      "name": "fidstack-exp",
+      "source": "./plugins/fidstack-exp",
+      "description": "Experimental agent skills: an AgentMemory task loop."
+    },
+    {
+      "name": "fidstack",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/mufid-experiments/fidstack.git",
+        "sha": "4439cee391364a72c70e7ad5009359b4ac03b15d"
+      },
+      "description": "Replaced by fidstack-personal, fidstack-grad, and fidstack-exp. It is here only so that old installs keep working."
+    }
+  ]
+}
