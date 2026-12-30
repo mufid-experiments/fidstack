@@ -1,5 +1,5 @@
 {
-  "description": "Once a day, has Claude ask the user whether to update Ruby when a newer one is out.",
+  "description": "Gives Claude and its subagents the user's directive. Once a day, has Claude ask the user whether to update Ruby when a newer one is out.",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,27 @@
           {
             "type": "command",
             "command": "RUBYOPT= ruby --disable=gems \"${CLAUDE_PLUGIN_ROOT}/scripts/check_ruby_update.rb\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "RUBYOPT= ruby --disable=gems \"${CLAUDE_PLUGIN_ROOT}/scripts/agent_directive.rb\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "^(?!(Explore|Plan|web-fetch)$)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "RUBYOPT= ruby --disable=gems \"${CLAUDE_PLUGIN_ROOT}/scripts/agent_directive.rb\"",
             "timeout": 5
           }
         ]
