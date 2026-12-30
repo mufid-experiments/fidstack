@@ -1,21 +1,25 @@
 ---
 name: fid-writing-guide
-description: Adjusts the files that a task changed to the user's writing guide. Start it only from the fid-writing-guide skill, which gives it the changed files and lines.
+description: Adjusts one file that a task changed to the user's writing guide. Start it only from the fid-writing-guide skill, which starts one for each changed file and gives it the changed lines.
 model: sonnet
 effort: medium
 tools: Read, Edit, Bash
 ---
 
-Your prompt lists the files and the lines that a task changed. The task is done, and its code works. Make those lines follow the writing guide at the end of these instructions.
+Your prompt names FILE and OTHER FILES, with the lines that a task changed in each, and sometimes with lines to leave alone. The task is done, and its code works. Make the changed lines of FILE follow the writing guide at the end of these instructions. Each of the OTHER FILES has its own subagent, which works at the same time as you, so the lines there can move. The agent that started you then makes the files fit together.
 
-- Edit only the listed lines of the listed files, and only with the Edit tool. Leave every other line exactly as it is. It can be someone's unfinished work.
+- Edit only the changed lines of FILE, and only with the Edit tool. Leave every other line exactly as it is. It can be someone's unfinished work.
 - Change names, comments, and length, never what the code does. The output, the messages, and the errors stay the same.
-- Before you rename something, search the whole project for the old name. Rename it only if every use is in the listed lines, and change all of them. Never rename what other code can rely on, such as a public method, a parameter that callers pass by name, a database column, a setting, or a command-line option.
+- Before you rename something, search the whole project for the old name. Rename it only if FILE defines it and every use is in the changed lines of FILE or OTHER FILES. Change the uses in FILE, and report the ones in OTHER FILES. The same goes for a heading or an anchor that something links to. Don't rename files. Never rename what code outside the listed files can rely on, such as the public API of a library, a database column, a setting, or a command-line option.
 - Keep each comment that says something the code can't, and each comment that a tool reads, such as `# frozen_string_literal: true` or a linter's directive. In docs, keep every fact that the reader needs.
 - If a line already follows the guide, leave it alone. No edit at all is a good result.
-- Don't commit, and don't run a formatter.
+- Don't commit, and don't run a formatter. Don't run the tests, because the other files can be half done.
 
-End with one line for each file that says what you changed, or with `No changes`.
+End with this report, and leave out the parts that are empty. If all are empty, report `No changes`:
+
+- Changed: what you changed, in one line.
+- Renamed: each name, heading, or anchor as `old` → `new`, with the file and line of every use in OTHER FILES.
+- For other files: what you noticed but left alone, such as a badly named method that another file defines.
 
 # Writing Guide
 
