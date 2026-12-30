@@ -141,6 +141,22 @@ module CheckRubyUpdateTests
     assert_equal({ "name" => "Zoë", "list" => [1, { "a" => nil }], "last_ruby_check_date" => TODAY }, state)
   end
 
+  def test_keeps_what_another_program_stores_during_the_request
+    store("theme" => "old")
+    @reply = lambda do |client|
+      store("theme" => "new")
+      reply_with(releases("4.1.0")).call(client)
+    end
+    assert_asks
+    assert_equal({ "theme" => "new", "last_ruby_check_date" => TODAY }, state)
+  end
+
+  def test_keeps_the_other_keys_when_a_value_has_invalid_bytes
+    store("{\"name\": \"a\xFF\", \"theme\": \"old\"}")
+    assert_asks
+    assert_equal "old", state["theme"]
+  end
+
   def test_replaces_a_broken_state_file
     ["", "{\"last_ruby_check_date\": \"20", "[]", "null", "\xFF\xFE\x00".b].each do |broken|
       store(broken)
@@ -168,8 +184,14 @@ module CheckRubyUpdateTests
     assert_quiet_and_not_counted("RUBY_RELEASES_URL" => "http://127.0.0.1:#{closed_port}/")
   end
 
-  def test_an_unknown_host_does_not_count_as_the_check
-    assert_quiet_and_not_counted("RUBY_RELEASES_URL" => "http://api.invalid/")
+  # macOS looks for an unknown .local host for 5 seconds.
+  def test_a_slow_dns_lookup_does_not_count_as_the_check
+    assert_quiet_and_not_counted("RUBY_RELEASES_URL" => "http://no-such-host.local/")
+  end
+
+  def test_a_ruby_without_openssl_does_not_count_as_the_check
+    File.write(File.join(@home, "openssl.rb"), "raise LoadError, 'no libssl'")
+    assert_quiet_and_not_counted("RUBYLIB" => @home, "RUBY_RELEASES_URL" => "https://127.0.0.1:1/")
   end
 
   def test_a_silent_server_does_not_count_as_the_check
@@ -228,6 +250,14 @@ end
 class CheckRubyUpdateTest < Minitest::Test
   include CheckRubyUpdateTests
   def ruby_folder = RbConfig::CONFIG["bindir"]
+
+  # A project can pin any of them, and some, such as 3.4.7, load the standard library differently.
+  def test_works_on_every_ruby_that_rvm_has_installed
+    Dir.glob(File.join(Dir.home, ".rvm/rubies/*/bin")).each do |folder|
+      FileUtils.rm_f(@state)
+      assert_asks("PATH" => "#{folder}:/usr/bin:/bin")
+    end
+  end
 end
 
 if File.executable?("/usr/bin/ruby")

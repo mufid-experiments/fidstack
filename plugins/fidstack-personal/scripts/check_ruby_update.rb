@@ -6,9 +6,9 @@
 
 require "date"
 require "json"
+require "rbconfig" # Without RubyGems, net/http of Ruby 3.4.5 to 3.4.7 needs it.
 require "net/http"
 require "open3"
-require "timeout"
 
 RELEASES = URI(ENV.fetch("RUBY_RELEASES_URL", "https://endoflife.date/api/v1/products/ruby/"))
 STATE = File.join(ENV["CLAUDE_CONFIG_DIR"] || File.join(Dir.home, ".claude"), "personal-state.json")
@@ -42,10 +42,13 @@ def newest_installed
   newest(Dir.glob("#{RVM}/rubies/ruby-*/bin/ruby").map { |path| path[%r{/ruby-([^/]+)/bin/ruby\z}, 1] })
 end
 
+# Older Rubies cannot interrupt a DNS lookup. So the request has its own thread, and `exit!` below does not wait for it.
 def newest_released
-  response = Timeout.timeout(3) do
+  request = Thread.new do
     Net::HTTP.start(RELEASES.host, RELEASES.port, use_ssl: RELEASES.scheme == "https") { |http| http.get(RELEASES.path) }
   end
+  request.report_on_exception = false
+  response = request.join(3) ? request.value : raise("no reply within 3 seconds")
   response.value # raises unless the status is 2xx
   releases = JSON.parse(response.body).fetch("result").fetch("releases")
   newest(releases.map { |release| release.dig("latest", "name") }) || raise("the reply names no stable Ruby")
@@ -57,22 +60,23 @@ def once_a_day
   File.open(STATE, File::RDWR | File::CREAT, encoding: "UTF-8") do |file|
     return unless file.flock(File::LOCK_EX | File::LOCK_NB)
 
-    state = parse_state(file.read)
     today = Date.today.iso8601
-    return if state["last_ruby_check_date"] == today
+    return if read_state(file)["last_ruby_check_date"] == today
 
     result = yield
+    state = JSON.pretty_generate(read_state(file).merge("last_ruby_check_date" => today))
     file.rewind
     file.truncate(0)
-    file.puts(JSON.pretty_generate(state.merge("last_ruby_check_date" => today)))
+    file.puts(state)
     result
   end
 end
 
-def parse_state(text)
-  state = JSON.parse(text)
+def read_state(file)
+  file.rewind
+  state = JSON.parse(file.read.scrub)
   state.is_a?(Hash) ? state : {}
-rescue JSON::ParserError, EncodingError
+rescue JSON::ParserError
   {}
 end
 
@@ -93,6 +97,8 @@ begin
   installed = newest_installed if user_reads_this_session?
   released = once_a_day { newest_released } if installed
   puts question(installed.join("."), released.join(".")) if released && (released <=> installed).positive?
-rescue StandardError => e
+rescue StandardError, LoadError => e # LoadError: a Ruby whose OpenSSL is missing.
   warn "check_ruby_update: #{e.class}: #{e.message}" # Claude Code shows it only in its debug log.
 end
+$stdout.flush
+exit!(true)
