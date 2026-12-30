@@ -1,6 +1,6 @@
 {
   "name": "fidstack-personal",
-  "description": "Agent skills for the author's own Mac: commit-and-merge, Heroku deploys, and web app plans. Also checks once a day for a newer Ruby.",
+  "description": "Mufid's personal Claude settings",
   "author": {
     "name": "mufid-experiments"
   },
