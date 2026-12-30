@@ -1,6 +1,6 @@
 # Checks what `claude plugin validate` does not: that the three plugins named fidstack can be enabled together.
 #
-#   ruby test/marketplaces_test.rb
+#   rake test
 
 require "minitest/autorun"
 require "json"

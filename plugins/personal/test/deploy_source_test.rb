@@ -1,7 +1,7 @@
 # Runs plugins/personal/skills/heroku-create/scripts/deploy_source.rb against a fake Heroku API, a fake heroku CLI,
 # and a temporary SHA-256 git repository.
 #
-#   ruby plugins/personal/test/deploy_source_test.rb
+#   rake test
 
 require "minitest/autorun"
 require "fileutils"

@@ -2,11 +2,11 @@
 
 This repository has three Claude Code plugins. Each one is named `fidstack` and comes from its own marketplace, so you can install only the ones that you want.
 
-| Plugin | Contents | Skills | Agent |
-| --- | --- | --- | --- |
-| `fidstack@personal` | Skills for the author's own Mac | `commit-changes`, `heroku-create`, `plan-greenfield-web-app` | none |
-| `fidstack@grad` | Skills that graduated from experiments and run anywhere | `draw` | `draw`, which draws the pictures for the `draw` skill |
-| `fidstack@exp` | Experimental skills | `agentmemoryloop` | `agentmemoryloop`, which runs the [AgentMemory loop](#run-the-agentmemory-loop) |
+| Plugin | Contents | Agent |
+| --- | --- | --- |
+| `fidstack@personal` | Skills for the author's own Mac | none |
+| `fidstack@grad` | Skills that graduated from experiments and run anywhere | `draw`, which draws the pictures for the `draw` skill |
+| `fidstack@exp` | Experimental skills | `agentmemoryloop`, which runs the [AgentMemory loop](#run-the-agentmemory-loop) |
 
 ## Install the plugins
 
@@ -38,33 +38,16 @@ Claude Code puts the plugin name in front of each skill name. Run a skill as `/f
 
 ## Update the plugins
 
-The plugins have no version number, so Claude Code treats every commit on `main` as a new version.
+Claude Code updates these plugins by itself only after you turn on auto-update. In a terminal session, run `/plugin`, open the **Marketplaces** tab, select the marketplace, and select **Turn on auto-update**. Repeat for each marketplace that you installed from.
 
-1. Update the marketplaces and the plugins that you installed:
-
-   ```sh
-   claude plugin marketplace update
-   claude plugin update fidstack@personal
-   claude plugin update fidstack@grad
-   claude plugin update fidstack@exp
-   ```
-2. Restart Claude Code.
-
-## Install the skills in other tools
-
-To install the skills in Cursor, Codex, or another tool that reads `SKILL.md` files, run:
+To update now, run the commands for the plugins that you installed, and restart Claude Code:
 
 ```sh
-npx skills add mufid-experiments/fidstack --skill '*' -g
+claude plugin marketplace update
+claude plugin update fidstack@personal
+claude plugin update fidstack@grad
+claude plugin update fidstack@exp
 ```
-
-To update the skills, and to install skills added to this repository since, run:
-
-```sh
-npx skills update -g --discover
-```
-
-The `agentmemoryloop` skill does not work in these tools, because it starts the `agentmemoryloop` agent of `fidstack@exp`. Every other skill works.
 
 ## Run the AgentMemory loop
 
@@ -94,18 +77,12 @@ Inside Conductor, the loop pauses while a message waits for its session. After t
 The tests need Ruby 4 or newer. From the repository, run:
 
 ```sh
-claude plugin validate plugins/personal
-claude plugin validate plugins/grad
-claude plugin validate plugins/exp
-ruby test/marketplaces_test.rb
-ruby plugins/personal/test/verify_test.rb
-ruby plugins/personal/test/deploy_source_test.rb
-ruby plugins/exp/test/agentmemory_loop_test.rb
+rake test
 ```
 
-The tests use local fakes of the `heroku` command, the Heroku API, the deployed app, and the AgentMemory server. They make no change to a real Heroku account or AgentMemory server.
+## Try a change before you merge it
 
-To try a change in Claude Code before you merge it, start Claude Code from the repository with all three plugins:
+Start Claude Code from the repository with all three plugins:
 
 ```sh
 claude --plugin-dir plugins/personal --plugin-dir plugins/grad --plugin-dir plugins/exp
