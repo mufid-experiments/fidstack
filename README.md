@@ -50,22 +50,6 @@ The plugins have no version number, so Claude Code treats every commit on `main`
    ```
 2. Restart Claude Code.
 
-## Install the skills in other tools
-
-To install the skills in Cursor, Codex, or another tool that reads `SKILL.md` files, run:
-
-```sh
-npx skills add mufid-experiments/fidstack --skill '*' -g
-```
-
-To update the skills, and to install skills added to this repository since, run:
-
-```sh
-npx skills update -g --discover
-```
-
-The `agentmemoryloop` skill does not work in these tools, because it starts the `agentmemoryloop` agent of `fidstack@exp`. Every other skill works.
-
 ## Run the AgentMemory loop
 
 The AgentMemory loop works on the repository's AgentMemory actions in the background. An AgentMemory action is a task stored in an AgentMemory server. The loop takes the pending actions one at a time. Each action ends as a pull request merged into the default branch without your review, or as a blocked action with a question for you.
@@ -94,18 +78,12 @@ Inside Conductor, the loop pauses while a message waits for its session. After t
 The tests need Ruby 4 or newer. From the repository, run:
 
 ```sh
-claude plugin validate plugins/personal
-claude plugin validate plugins/grad
-claude plugin validate plugins/exp
-ruby test/marketplaces_test.rb
-ruby plugins/personal/test/verify_test.rb
-ruby plugins/personal/test/deploy_source_test.rb
-ruby plugins/exp/test/agentmemory_loop_test.rb
+rake test
 ```
 
-The tests use local fakes of the `heroku` command, the Heroku API, the deployed app, and the AgentMemory server. They make no change to a real Heroku account or AgentMemory server.
+## Try a change before you merge it
 
-To try a change in Claude Code before you merge it, start Claude Code from the repository with all three plugins:
+Start Claude Code from the repository with all three plugins:
 
 ```sh
 claude --plugin-dir plugins/personal --plugin-dir plugins/grad --plugin-dir plugins/exp
