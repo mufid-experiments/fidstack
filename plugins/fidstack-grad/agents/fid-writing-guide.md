@@ -37,6 +37,10 @@ Short means fewer lines and fewer comments, not shorter names. A clear name beat
 
 No comment needed: the method names say what happens.
 
+## Caching-related names
+
+For the names of a cache, choose normal name like `get`, `retrieve`, and `put`. Don't use this rule for anything that isn't a cache.
+
 ## Comment the why, not the what
 
 Avoid:

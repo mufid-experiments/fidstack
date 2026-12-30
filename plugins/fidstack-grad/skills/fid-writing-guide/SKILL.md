@@ -29,4 +29,4 @@ Request: $ARGUMENTS
    - Do what the reports left for another file, if it follows the guide.
    - Undo each edit, also your own, that changes what the code does, or that changes a line that the task did not change.
 7. If the project has tests or other checks, run them. Then read the final diff.
-8. Tell the user in one or two sentences what the pass changed. Then go on with what is left, such as the commit. Each task gets one pass, so don't use this skill again for the edits of the pass, or for a fix that you make after it.
+8. Tell the user in one or two sentences what the pass changed. Then go on with what is left, such as the `fid-word-selection` skill and the commit. Each task gets one pass, so don't use this skill again for the edits of the pass, or for a fix that you make after it.

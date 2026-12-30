@@ -32,4 +32,6 @@ If in doubt, always consult to `https://endoflife.date`.
 
 When a task changed code, comments, or docs, use the `fidstack-grad:fid-writing-guide` skill once, after the last change and before you finish or commit. Do this for small changes too.
 
-If you are a subagent, skip the skill, because the agent that started you uses it once after all its subagents finish. The only exception is a subagent that merges its changes itself.
+After it, and before each commit message or pull request description that you write, use the `fidstack-grad:fid-word-selection` skill, if it is installed. It swaps the words that the user dislikes.
+
+If you are a subagent, skip both skills, because the agent that started you uses them once after all its subagents finish. The only exception is a subagent that merges its changes itself.
