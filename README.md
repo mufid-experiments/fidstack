@@ -5,7 +5,7 @@ This repository is the Claude Code plugin marketplace `fidstack`. It has three p
 | Plugin | Contents | Agent |
 | --- | --- | --- |
 | `fidstack-personal` | Skills for the author's own Mac, with [a directive and a daily Ruby check](plugins/fidstack-personal/README.md) | none |
-| `fidstack-grad` | Skills that graduated from experiments, for computers with Ruby 4 or newer and [AgentMemory](https://github.com/rohitg00/agentmemory) | `draw`, which draws the pictures for the `draw` skill, and `fid-writing-guide`, which adjusts one changed file to the writing guide |
+| `fidstack-grad` | Skills that graduated from experiments, for computers with Ruby 4 or newer and [AgentMemory](https://github.com/rohitg00/agentmemory) | `draw`, which draws the pictures for the `draw` skill, `fid-writing-guide`, which adjusts one changed file to the writing guide, and `fid-word-selection`, which swaps the disliked words in one changed file |
 | `fidstack-exp` | Experimental skills | `agentmemoryloop`, which runs the [AgentMemory loop](plugins/fidstack-exp/README.md) |
 
 ## Install the plugins
