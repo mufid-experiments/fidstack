@@ -16,5 +16,7 @@ class FidWritingGuideTest < Minitest::Test
     assert_equal "sonnet", agent["model"]
     # The directive of fidstack-personal reaches this agent too, and tells Claude to use the skill.
     assert_equal %w[Bash Edit Read], agent["tools"].split(", ").sort
+    # The agent can't call a skill, so Claude Code loads this one at the start. It skips a wrong name without an error.
+    assert_equal ["pstack:unslop"], agent["skills"]
   end
 end
