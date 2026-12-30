@@ -57,7 +57,7 @@ class CheckRequirementsTest < Minitest::Test
 
   def ruby_missing(found) = <<~TEXT
     - Ruby 4 or newer. #{found}
-      With rvm (https://rvm.io), run: rvm install 4.0.10 && rvm use 4.0.10
+      With rvm (https://rvm.io), run: rvm install 4.1.0 && rvm use 4.1.0
       Then start Claude Code from that terminal. If Claude Code runs in an app, add --default, and restart the app.
   TEXT
 
