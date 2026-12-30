@@ -16,7 +16,7 @@ Prefer use platform-specific version manager.
 
 # Prefer Latest Software
 
-We prefer to use latest software. For Ruby, the latest is Ruby 4.0.10. Don't think about backward compatibility.
+We prefer to use latest software. For Ruby, the latest is Ruby 4.1.0. Don't think about backward compatibility.
 
 If in doubt, always consult to `https://endoflife.date`.
 
