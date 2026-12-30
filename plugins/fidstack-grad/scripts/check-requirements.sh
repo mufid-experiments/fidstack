@@ -42,7 +42,7 @@ agentmemory_is_installed || missing="$missing
 
 [ -z "$missing" ] && exit
 
-echo "This skill stopped before it did any work, because every fidstack-grad skill needs Ruby and AgentMemory. Missing:
+echo "This skill stopped before it did any work, because it needs Ruby and AgentMemory. Missing:
 $missing
 
 Install what is missing, restart Claude Code, and run the skill again." >&2

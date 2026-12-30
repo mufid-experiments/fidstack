@@ -26,7 +26,7 @@ If in doubt, always consult to `https://endoflife.date`.
 - Always read AgentMemory MCP first before doing anything. Probably there is useful information there.
 - If you previously read AgentMemmory MCP, update it if there is a new knowledge.
 - ALWAYS make sure any entries (memories, actions, etc) in AgentMemory is up to date and not conflicting. If the information in AgentMemory is incorrect, then update/delete it.
-- Before you create or update a memory, an action, or a lesson, use the `fidstack-personal:agentmemory-format` skill, unless you already did in this conversation.
+- ONLY if you have both the AgentMemory MCP tools (such as `memory_save`, including as deferred tools) and the `fidstack-grad:agentmemory-format` skill, use that skill once per conversation, before you create or update a memory, an action, or a lesson. Otherwise, never call it.
 
 # Writing Guide
 
