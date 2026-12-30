@@ -7,14 +7,16 @@ description: The format of AgentMemory memories, actions, and lessons, so that a
 
 Write each memory, action, and lesson for a human who finds it in a list and has not seen this conversation. Start with a title, then give a short summary in plain words, and then the details that only an agent needs.
 
-AgentMemory shows the text as it is, so leave out Markdown such as `##`, `**`, and tables. Lists with `-` are fine.
+`memory_save` and `memory_lesson_save` have no title field. Make the first line of `content` the title, as `## <title> ##` without a period, and leave the next line empty.
+
+AgentMemory shows the text as it is, so leave out all other Markdown, such as `**` and tables. Lists with `-` are fine.
 
 ## Memory
 
-`memory_save` has no title field. AgentMemory takes the title from the start of `content`, so the first line is the title:
+`content`:
 
 ```
-The staging database is reset every Monday morning.
+## The staging database is reset every Monday morning ##
 
 Data that you add to staging is gone after the weekend. Put test data that must stay in the seed file.
 
@@ -23,7 +25,7 @@ Data that you add to staging is gone after the weekend. Put test data that must 
 - Found on 2026-12-30, when the test accounts were missing.
 ```
 
-- Title: one sentence of 30 to 80 characters that states the fact, not only its topic. End it with a period, because AgentMemory's viewer cuts the title there.
+- Title: one sentence that states the fact, not only its topic. Keep it under 75 characters, because AgentMemory cuts the title line at 80, including the `##`.
 - Summary: one to three sentences that say what is true, and what to do about it.
 - Details: paths, commands, links, and dates, one per line. Leave them out if there are none.
 
@@ -57,12 +59,12 @@ Details:
 
 ## Lesson
 
-Save one rule per lesson. `memory_lesson_save` has no title field either, so the first line of `content` is the title.
+Save one rule per lesson.
 
 `content`:
 
 ```
-Check for open transactions before you run a migration on staging.
+## Check for open transactions before you run a migration on staging ##
 
 The migration waits for every open transaction, and the whole app stops while it waits.
 
@@ -75,7 +77,7 @@ The migration waits for every open transaction, and the whole app stops while it
 Before every migration on staging. Learned on 2026-12-30, when a migration stopped staging for 20 minutes.
 ```
 
-- `content`: the title is one sentence that states the rule, with a period. Keep the title and the summary under 240 characters together, because `memory_smart_search` cuts the rest. Add details only if an agent needs them.
+- `content`: the title is one sentence that states the rule. Keep the title line and the summary under 240 characters together, because `memory_smart_search` cuts the rest. Add details only if an agent needs them.
 - `context`: one short paragraph that says when the rule applies and how you learned it. Put dates, versions, and pull requests here, not in `content`, because AgentMemory recognizes a lesson by its exact `content`.
 
 ## Update a memory
@@ -84,5 +86,5 @@ Save the whole new text with `memory_save`, in this format. AgentMemory replaces
 
 ## Confirm or change a lesson
 
-- To confirm a lesson, save it again with the same `project` and the exact `content` from `memory_lesson_recall`, even if it is in an old format. The reply then says `strengthened`. Any other wording, even another line break, creates a second lesson.
+- To confirm a lesson, save it again with the same `project` and the exact `content` from `memory_lesson_recall`, even if it is in an old format, such as a title without `##`. The reply then says `strengthened`. Any other text, even an added `##` or line break, creates a second lesson.
 - To change a lesson, or only its `context`, first delete the old lesson with `memory_lesson_delete`. Then save the new one in this format, with the old lesson's `project`, `tags`, and `confidence`. Don't save first: if `content` stays the same, AgentMemory keeps the old `context`, and the delete removes the only copy.
