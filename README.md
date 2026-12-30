@@ -38,17 +38,16 @@ Claude Code puts the plugin name in front of each skill name. Run a skill as `/f
 
 ## Update the plugins
 
-The plugins have no version number, so Claude Code treats every commit on `main` as a new version.
+Claude Code updates these plugins by itself only after you turn on auto-update. In a terminal session, run `/plugin`, open the **Marketplaces** tab, select the marketplace, and select **Turn on auto-update**. Repeat for each marketplace that you installed from.
 
-1. Update the marketplaces and the plugins that you installed:
+To update now, run the commands for the plugins that you installed, and restart Claude Code:
 
-   ```sh
-   claude plugin marketplace update
-   claude plugin update fidstack@personal
-   claude plugin update fidstack@grad
-   claude plugin update fidstack@exp
-   ```
-2. Restart Claude Code.
+```sh
+claude plugin marketplace update
+claude plugin update fidstack@personal
+claude plugin update fidstack@grad
+claude plugin update fidstack@exp
+```
 
 ## Run the AgentMemory loop
 
