@@ -2,7 +2,7 @@
 
 ## Run the AgentMemory loop
 
-The AgentMemory loop works on the repository's AgentMemory actions in the background. An AgentMemory action is a task stored in an AgentMemory server. The loop takes the pending actions one at a time. Each action ends as a pull request merged into the default branch without your review, or as a blocked action with a question for you.
+The AgentMemory loop works on the repository's AgentMemory actions in the background. An AgentMemory action is a task stored in an AgentMemory server. Each action ends as a pull request merged into the default branch without your review, or as a blocked action with a question for you.
 
 The loop needs all of these:
 
@@ -19,6 +19,6 @@ Control the loop with the `/fidstack-exp:agentmemoryloop` skill:
 - To stop the loop immediately, run `/fidstack-exp:agentmemoryloop stop now`. The interrupted action goes back to the queue.
 - To see whether the loop runs and which actions it finished, run `/fidstack-exp:agentmemoryloop status`, or `/fidstack-exp:agentmemoryloop` alone.
 
-A repository has one loop at a time. If the loop already runs in this session or in another open Claude Code session, `start` does nothing. After that session closes, `start` starts a new loop, and returns any action that the closed session left unfinished to the queue.
+A repository has one loop at a time.
 
-Inside Conductor, the loop pauses while a message waits for its session. After the session answers the message, the plugin's Stop hook (`hooks/hooks.json`) starts the loop again. For the details, see [How the loop works](skills/agentmemoryloop/SKILL.md#how-the-loop-works).
+For details, see [How the loop works](skills/agentmemoryloop/SKILL.md#how-the-loop-works).

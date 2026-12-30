@@ -3,7 +3,7 @@
   "owner": {
     "name": "mufid-experiments"
   },
-  "description": "Agent skills by mufid-experiments, in three plugins.",
+  "description": "Agent skills by mufid-experiments.",
   "plugins": [
     {
       "name": "fidstack-personal",
@@ -18,7 +18,7 @@
     {
       "name": "fidstack-exp",
       "source": "./plugins/fidstack-exp",
-      "description": "Experimental agent skills: an AgentMemory task loop."
+      "description": "Experimental agent skills."
     }
   ]
 }

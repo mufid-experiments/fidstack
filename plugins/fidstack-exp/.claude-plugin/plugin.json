@@ -1,6 +1,6 @@
 {
   "name": "fidstack-exp",
-  "description": "Experimental agent skills: an AgentMemory task loop.",
+  "description": "Experimental agent skills.",
   "author": {
     "name": "mufid-experiments"
   },
