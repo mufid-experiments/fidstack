@@ -8,6 +8,8 @@ This repository is the Claude Code plugin marketplace `fidstack`. It has three p
 | `fidstack-grad` | Skills that graduated from experiments, for computers with Ruby 4 or newer and [AgentMemory](https://github.com/rohitg00/agentmemory) | `draw`, which draws the pictures for the `draw` skill |
 | `fidstack-exp` | Experimental skills | `agentmemoryloop`, which runs the [AgentMemory loop](#run-the-agentmemory-loop) |
 
+Once a day, `fidstack-personal` checks [endoflife.date](https://endoflife.date/ruby) for a stable Ruby that is newer than every Ruby that rvm has installed. If there is one, Claude asks you whether to update.
+
 ## Install the plugins
 
 1. If you installed plugins named `fidstack` from this repository before, remove their marketplaces, so that Claude Code loads each skill once. Removing a marketplace also uninstalls its plugins. Run only the lines for the marketplaces that you have:
