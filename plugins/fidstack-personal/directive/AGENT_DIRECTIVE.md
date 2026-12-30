@@ -26,3 +26,9 @@ If in doubt, always consult to `https://endoflife.date`.
 - Always read AgentMemory MCP first before doing anything. Probably there is useful information there.
 - If you previously read AgentMemmory MCP, update it if there is a new knowledge.
 - ALWAYS make sure any entries (memories, actions, etc) in AgentMemory is up to date and not conflicting. If the information in AgentMemory is incorrect, then update/delete it.
+
+# Writing Guide
+
+When a task changed code, comments, or docs, use the `fidstack-grad:fid-writing-guide` skill once, after the last change and before you finish or commit. Do this for small changes too.
+
+If you are a subagent, skip the skill, because the agent that started you uses it once after all its subagents finish. The only exception is a subagent that merges its changes itself.
