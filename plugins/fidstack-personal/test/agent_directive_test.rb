@@ -72,6 +72,12 @@ class AgentDirectiveTest < Minitest::Test
     refute_match(/(^|\s)@[~.\/]/, context("SessionStart"))
   end
 
+  def test_names_only_skills_that_exist
+    skills = context("SubagentStart").scan(/`(fidstack-[\w-]+):([\w-]+)` skill/)
+    assert_includes skills, %w[fidstack-grad fid-writing-guide]
+    skills.each { |plugin, skill| assert_path_exists File.join(ROOT, "..", plugin, "skills", skill, "SKILL.md") }
+  end
+
   # The built-in agents that also start without CLAUDE.md: https://code.claude.com/docs/en/sub-agents
   def test_skips_the_agents_that_skip_claude_md
     matcher = Regexp.new(group("SubagentStart")["matcher"])
