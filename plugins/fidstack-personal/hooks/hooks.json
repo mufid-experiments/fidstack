@@ -1,0 +1,17 @@
+{
+  "description": "Once a day, has Claude ask the user whether to update Ruby when a newer one is out.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "RUBYOPT= ruby --disable=gems \"${CLAUDE_PLUGIN_ROOT}/scripts/check_ruby_update.rb\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
