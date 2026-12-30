@@ -1,8 +1,11 @@
 ---
 name: draw
 description: Explain something to the user with a picture. Use whenever a picture would explain something better than text, such as a diagram, a layout, a flow, or a comparison, even when the user does not ask for a drawing.
-compatibility: Needs librsvg's rsvg-convert.
+compatibility: Needs Ruby 4 or newer, AgentMemory, and librsvg's rsvg-convert.
+allowed-tools: Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/check-requirements.sh")
 ---
+
+!`sh "${CLAUDE_PLUGIN_ROOT}/scripts/check-requirements.sh"`
 
 # Draw
 

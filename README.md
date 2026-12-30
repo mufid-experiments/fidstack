@@ -5,7 +5,7 @@ This repository has three Claude Code plugins. Each one is named `fidstack` and 
 | Plugin | Contents | Agent |
 | --- | --- | --- |
 | `fidstack@personal` | Skills for the author's own Mac | none |
-| `fidstack@grad` | Skills that graduated from experiments and run anywhere | `draw`, which draws the pictures for the `draw` skill |
+| `fidstack@grad` | Skills that graduated from experiments, for computers with Ruby 4 or newer and [AgentMemory](https://github.com/rohitg00/agentmemory) | `draw`, which draws the pictures for the `draw` skill |
 | `fidstack@exp` | Experimental skills | `agentmemoryloop`, which runs the [AgentMemory loop](#run-the-agentmemory-loop) |
 
 ## Install the plugins

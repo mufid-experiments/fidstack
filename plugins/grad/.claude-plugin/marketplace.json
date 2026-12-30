@@ -3,12 +3,12 @@
   "owner": {
     "name": "mufid-experiments"
   },
-  "description": "Agent skills that graduated from experiments and run anywhere: drawings.",
+  "description": "Agent skills that graduated from experiments, for computers with Ruby 4 or newer and AgentMemory: drawings.",
   "plugins": [
     {
       "name": "fidstack",
       "source": "./",
-      "description": "Agent skills that graduated from experiments and run anywhere: drawings."
+      "description": "Agent skills that graduated from experiments, for computers with Ruby 4 or newer and AgentMemory: drawings."
     }
   ]
 }
