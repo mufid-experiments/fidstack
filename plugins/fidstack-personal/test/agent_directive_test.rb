@@ -74,8 +74,13 @@ class AgentDirectiveTest < Minitest::Test
 
   def test_names_only_skills_that_exist
     skills = context("SubagentStart").scan(/`(fidstack-[\w-]+):([\w-]+)` skill/)
-    [%w[fidstack-grad fid-writing-guide], %w[fidstack-personal agentmemory-format]].each { |skill| assert_includes skills, skill }
+    [%w[fidstack-grad fid-writing-guide], %w[fidstack-grad agentmemory-format]].each { |skill| assert_includes skills, skill }
     skills.each { |plugin, skill| assert_path_exists File.join(ROOT, "..", plugin, "skills", skill, "SKILL.md") }
+  end
+
+  def test_allows_the_agentmemory_format_skill_only_with_agentmemory
+    line = context("SubagentStart").lines.find { |text| text.include?("agentmemory-format") }
+    assert_match(/\A- ONLY if you have .*AgentMemory MCP tools .*`memory_save`.* Otherwise, never call it\.$/, line)
   end
 
   # The built-in agents that also start without CLAUDE.md: https://code.claude.com/docs/en/sub-agents

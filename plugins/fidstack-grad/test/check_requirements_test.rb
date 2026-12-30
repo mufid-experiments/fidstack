@@ -1,4 +1,4 @@
-# Tests for scripts/check-requirements.sh, and that every fidstack-grad skill runs it.
+# Tests for scripts/check-requirements.sh, and that every fidstack-grad skill except agentmemory-format runs it.
 #
 #   rake test
 
@@ -42,7 +42,7 @@ class CheckRequirementsTest < Minitest::Test
     output, passed = check
     refute passed
     assert_equal <<~TEXT, output
-      This skill stopped before it did any work, because every fidstack-grad skill needs Ruby and AgentMemory. Missing:
+      This skill stopped before it did any work, because it needs Ruby and AgentMemory. Missing:
 
       #{expected.strip}
 
@@ -169,7 +169,8 @@ class CheckRequirementsTest < Minitest::Test
   end
 
   def test_every_skill_runs_the_check_before_claude_reads_it
-    skills = Dir.glob("skills/*/SKILL.md", base: ROOT)
+    # agentmemory_format_test.rb says why that skill does not run the check.
+    skills = Dir.glob("skills/*/SKILL.md", base: ROOT) - ["skills/agentmemory-format/SKILL.md"]
     refute_empty skills
     skills.each do |path|
       _, frontmatter, body = File.read(File.join(ROOT, path)).split(/^---\n/, 3)

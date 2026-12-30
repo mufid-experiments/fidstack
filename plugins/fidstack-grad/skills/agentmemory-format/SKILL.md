@@ -1,6 +1,7 @@
 ---
 name: agentmemory-format
-description: The format of AgentMemory memories, actions, and lessons, so that a human can read them easily. Use before you call memory_save, memory_action_create, memory_action_update, or memory_lesson_save.
+description: STRICTLY call this skill ONLY if AgentMemory is installed, which means that you have its MCP tools, such as memory_save, including as deferred tools. Otherwise, never call it. It gives the format of AgentMemory memories, actions, and lessons, so that a human can read them easily. Use it before you call memory_save, memory_action_create, memory_action_update, or memory_lesson_save.
+compatibility: Needs AgentMemory.
 ---
 
 # AgentMemory format
