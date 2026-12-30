@@ -1,13 +1,13 @@
 ---
 name: agentmemory-format
-description: The format of AgentMemory memories and actions, so that a human can read them easily. Use before you call memory_save, memory_action_create, or memory_action_update.
+description: The format of AgentMemory memories, actions, and lessons, so that a human can read them easily. Use before you call memory_save, memory_action_create, memory_action_update, or memory_lesson_save.
 ---
 
 # AgentMemory format
 
-Write each memory and action for a human who finds it in a list and has not seen this conversation. Start with a title, then give a short summary in plain words, and then the details that only an agent needs.
+Write each memory, action, and lesson for a human who finds it in a list and has not seen this conversation. Start with a title, then give a short summary in plain words, and then the details that only an agent needs.
 
-AgentMemory shows the text as it is, so leave out Markdown such as `##`, `**`, and tables. Lists with `-` are fine. Lessons don't use this format.
+AgentMemory shows the text as it is, so leave out Markdown such as `##`, `**`, and tables. Lists with `-` are fine.
 
 ## Memory
 
@@ -55,6 +55,34 @@ Details:
 - `description`: the summary first, with the reason for the work. Then how to tell that it is done, and the details.
 - `result` of `memory_action_update`: one short paragraph, because the viewer drops line breaks there. Start with the outcome, such as `Merged <URL>. The test accounts now survive a reset.`
 
+## Lesson
+
+Save one rule per lesson. `memory_lesson_save` has no title field either, so the first line of `content` is the title.
+
+`content`:
+
+```
+Check for open transactions before you run a migration on staging.
+
+The migration waits for every open transaction, and the whole app stops while it waits.
+
+- bin/db-transactions lists the open transactions.
+```
+
+`context`:
+
+```
+Before every migration on staging. Learned on 2026-12-30, when a migration stopped staging for 20 minutes.
+```
+
+- `content`: the title is one sentence that states the rule, with a period. Keep the title and the summary under 240 characters together, because `memory_smart_search` cuts the rest. Add details only if an agent needs them.
+- `context`: one short paragraph that says when the rule applies and how you learned it. Put dates, versions, and pull requests here, not in `content`, because AgentMemory recognizes a lesson by its exact `content`.
+
 ## Update a memory
 
 Save the whole new text with `memory_save`, in this format. AgentMemory replaces the old memory only when the two texts are almost the same. If `supersedes` in the reply doesn't list the id of the memory that you replaced, delete that memory with `memory_governance_delete`. Leave memories that you don't need to change in their old format.
+
+## Confirm or change a lesson
+
+- To confirm a lesson, save it again with the same `project` and the exact `content` from `memory_lesson_recall`, even if it is in an old format. The reply then says `strengthened`. Any other wording, even another line break, creates a second lesson.
+- To change a lesson, or only its `context`, first delete the old lesson with `memory_lesson_delete`. Then save the new one in this format, with the old lesson's `project`, `tags`, and `confidence`. Don't save first: if `content` stays the same, AgentMemory keeps the old `context`, and the delete removes the only copy.
