@@ -2,11 +2,11 @@
 
 This repository has three Claude Code plugins. Each one is named `fidstack` and comes from its own marketplace, so you can install only the ones that you want.
 
-| Plugin | Contents | Skills | Agent |
-| --- | --- | --- | --- |
-| `fidstack@personal` | Skills for the author's own Mac | `commit-changes`, `heroku-create`, `plan-greenfield-web-app` | none |
-| `fidstack@grad` | Skills that graduated from experiments and run anywhere | `draw` | `draw`, which draws the pictures for the `draw` skill |
-| `fidstack@exp` | Experimental skills | `agentmemoryloop` | `agentmemoryloop`, which runs the [AgentMemory loop](#run-the-agentmemory-loop) |
+| Plugin | Contents | Agent |
+| --- | --- | --- |
+| `fidstack@personal` | Skills for the author's own Mac | none |
+| `fidstack@grad` | Skills that graduated from experiments and run anywhere | `draw`, which draws the pictures for the `draw` skill |
+| `fidstack@exp` | Experimental skills | `agentmemoryloop`, which runs the [AgentMemory loop](#run-the-agentmemory-loop) |
 
 ## Install the plugins
 
