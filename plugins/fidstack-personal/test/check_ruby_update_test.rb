@@ -253,7 +253,9 @@ class CheckRubyUpdateTest < Minitest::Test
 
   # A project can pin any of them, and some, such as 3.4.7, load the standard library differently.
   def test_works_on_every_ruby_that_rvm_has_installed
-    Dir.glob(File.join(Dir.home, ".rvm/rubies/*/bin")).each do |folder|
+    folders = Dir.glob(File.join(Dir.home, ".rvm/rubies/*/bin"))
+    skip "needs a Ruby that rvm has installed" if folders.empty?
+    folders.each do |folder|
       FileUtils.rm_f(@state)
       assert_asks("PATH" => "#{folder}:/usr/bin:/bin")
     end
